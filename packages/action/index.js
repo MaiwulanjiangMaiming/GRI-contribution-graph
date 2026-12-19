@@ -26,9 +26,21 @@ function parseOutputs(raw) {
     const watermark = params.get('watermark') || '0';
     if (!Object.hasOwn(GRI.THEMES, theme)) throw new Error(`Unsupported theme: ${theme}`);
     if (!Object.hasOwn(GRI.CONFIG.SPEEDS, speed)) throw new Error(`Unsupported speed: ${speed}`);
-    if (!['centric', 'linear'].includes(order)) throw new Error(`Unsupported order: ${order}`);
+    if (!Object.hasOwn(GRI.mri.orders, order)) throw new Error(`Unsupported order: ${order}`);
     if (!['0', '1'].includes(watermark)) throw new Error('watermark must be 0 or 1');
-    return { filename, format, theme, speed, order, watermark: watermark === '1' };
+    const requested = {
+      sequence: params.get('sequence') ?? 'ideal',
+      map: params.get('map') ?? 'uniform',
+    };
+    for (const key of ['tr', 'te', 'flip', 't1', 't2', 't2prime', 'etl']) {
+      if (!params.has(key)) continue;
+      const raw = params.get(key).trim();
+      if (!raw || requested.sequence === 'ideal')
+        throw new Error(`Specify a pulse sequence and a value for ${key}.`);
+      requested[key] = Number(raw);
+    }
+    const protocol = GRI.mri.protocol(requested);
+    return { filename, format, theme, speed, order, protocol, watermark: watermark === '1' };
   });
 }
 
@@ -36,7 +48,14 @@ function parseOutputs(raw) {
 // Only public display options and calendar data belong in the exported script.
 function generateHTML(
   data,
-  { username = 'user', theme = 'dark', speed = 'normal', order = 'centric', watermark = false } = {}
+  {
+    username = 'user',
+    theme = 'dark',
+    speed = 'normal',
+    order = 'centric',
+    protocol,
+    watermark = false,
+  } = {}
 ) {
   const core = fs
     .readFileSync(require.resolve('../core/gri-core'), 'utf8')
@@ -48,6 +67,7 @@ function generateHTML(
     theme,
     speed,
     order,
+    protocol: GRI.mri.protocol(protocol),
     watermark,
     // Only persist the source. The browser computes k-space from these counts.
     data: { counts, dates, grid },
@@ -86,12 +106,13 @@ async function run(env = process.env) {
   const data = token ? await GRI.fetchData(username, token) : GRI.calendar.sample();
   console.log(`Loaded ${data.dates.length} weeks of contribution data`);
 
-  for (const { filename, format, theme, speed, order, watermark } of outputs) {
+  for (const { filename, format, theme, speed, order, protocol, watermark } of outputs) {
     const options = {
       username: token ? username : `${username} (sample)`,
       theme,
       speed,
       order,
+      protocol,
       watermark,
     };
     let content;

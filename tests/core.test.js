@@ -120,6 +120,7 @@ function browser({ fetch, width = 620, reduceMotion = false } = {}) {
       paint,
       rectangles,
       clientWidth: width,
+      querySelectorAll: () => [],
       offsetWidth: 190,
       offsetHeight: 22,
       getBoundingClientRect() {

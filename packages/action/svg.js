@@ -16,6 +16,7 @@ function generateSVG(
     theme = 'dark',
     speed = 'normal',
     order = 'centric',
+    protocol,
     watermark = false,
     animated = true,
   } = {}
@@ -24,8 +25,9 @@ function generateSVG(
   const imag = theme === 'dark' ? '#f4ad6d' : '#b25417';
   const days = dates.flat().filter(Boolean);
   if (!days.length) throw new Error('Cannot render a calendar without dates');
-  const scan = mri.createScan(counts, order);
-  const { width: weeks, height: samples, total } = scan;
+  const scan = mri.createScan(counts, order, protocol);
+  const { width: weeks, height: samples, total, shot, protocol: p } = scan;
+  const height = shot ? 466 : 414;
   const frames = animated
     ? Array.from({ length: weeks + 1 }, (_, n) => scan.frame(n))
     : [scan.frame(weeks)];
@@ -165,7 +167,7 @@ function generateSVG(
   const plots = visible(1, weeks + 1, trace('re', C.accent) + trace('im', imag));
 
   const dc = Math.floor(weeks / 2);
-  const counters = frames.map(({ lines, energy, error }) => {
+  const counters = frames.map(({ lines, energy, error, shotNumber, echoNumber }) => {
     const pe = lines ? signed(scan.order[lines - 1] - dc) : '—';
     const rmse = error < 1e-10 ? '0' : error.toPrecision(3);
     const energyColor = lines === weeks ? C.green : C.accent;
@@ -175,18 +177,48 @@ function generateSVG(
       text(602, 109, `RMSE ${rmse}`, C.textSecondary, 10, 'text-anchor="end"') +
         text(264, 236, `PE ${pe}`, C.dim, 10) +
         text(604, 253, `${lines} / ${weeks}`, C.text, 12, endAligned) +
-        text(604, 290, `${(energy * 100).toFixed(1)}%`, energyColor, 12, endAligned)
+        text(604, 290, `${(energy * 100).toFixed(1)}%`, energyColor, 12, endAligned) +
+        (shot
+          ? text(
+              26,
+              399,
+              `Shot ${shotNumber}/${scan.shots} · Echo ${echoNumber}/${p.etl} · TE ${echoNumber ? fixed(shot.echoes[echoNumber - 1].time) + ' ms' : '—'}`,
+              C.accent,
+              11
+            )
+          : '')
     );
   });
 
   const user = escapeXML(username);
   const range = `${days[0]} – ${days.at(-1)}`;
+  let details = '';
+  if (shot) {
+    const contrast = p.sequence === 'gre' ? `T2* ${fixed(shot.t2star)}` : `${p.etl}×180°`;
+    details =
+      text(
+        26,
+        380,
+        `${p.label} · ${p.flip}° RF · ${contrast} · TR ${p.tr} · T1/T2 ${p.t1}/${p.t2} ms · ${p.map}`,
+        C.textSecondary,
+        10
+      ) +
+      text(
+        616,
+        399,
+        `Center TE ${fixed(scan.effectiveTE)} ms · ${fixed(scan.durationMs / 1000)} s`,
+        C.text,
+        11,
+        endAligned
+      ) +
+      `<path d="M26 415H616" stroke="${C.border}"/>`;
+  }
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 644 414" width="644" height="414" role="img" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 644 ${height}" width="644" height="${height}" role="img" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">
   <title>GitHub Resonance Imaging · @${user} · ${total} contributions</title>
   <desc>${range}. Each k-space line acquired in ${order} order updates the calendar using a zero-filled inverse FFT. Energy is the fraction of spectral energy acquired. Both readout components share one scale per line.</desc>
-  <rect width="644" height="414" fill="${C.bg}"/>
-  ${panel(2, 2, 640, 410, 16, C.bg)}
+  <rect width="644" height="${height}" fill="${C.bg}"/>
+  ${panel(2, 2, 640, height - 4, 16, C.bg)}
   <g transform="translate(26,22) scale(0.8333)" stroke="${C.accent}" stroke-width="2" fill="none">
     <circle cx="12" cy="12" r="10"/>
     <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>
@@ -226,8 +258,9 @@ function generateSVG(
   <path d="M432 268H604M432 304H604" stroke="${C.border}"/>
   ${counters.join('\n')}
   <path d="M26 363H616" stroke="${C.border}"/>
-  ${text(26, 390, `@${user}`, C.accent, 12, 'font-weight="600"')}
-  ${text(616, 390, range, C.textSecondary, 11, 'text-anchor="end"')}
+  ${details}
+  ${text(26, height - 24, `@${user}`, C.accent, 12, 'font-weight="600"')}
+  ${text(616, height - 24, range, C.textSecondary, 11, 'text-anchor="end"')}
 </svg>`;
 }
 

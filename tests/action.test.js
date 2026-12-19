@@ -196,3 +196,34 @@ test('offline PNG export produces a full-size PNG and no external requests', asy
   assert.ok(png.includes(Buffer.from('IDAT')));
   assert.ok(png.includes(Buffer.from('IEND')));
 });
+
+test('Action validates RF settings before fetching and preserves the protocol across export formats', async (t) => {
+  const dir = tempDir(t);
+  for (const invalid of [
+    'sequence=bad',
+    'sequence=gre&flip=181',
+    'sequence=se&t2=0',
+    'sequence=fse&etl=6&tr=40&te=10',
+    'sequence=se&tr=NaN',
+    'sequence=se&map=bad',
+    'te=50',
+  ])
+    assert.throws(() => parseOutputs('bad.svg?' + invalid));
+  const q = '?sequence=fse&tr=1000&te=14&etl=4&flip=75&t1=725&t2=60&order=interleaved&map=activity';
+  const outputs = ['svg', 'png', 'html'].map((ext) => path.join(dir, 'scan.' + ext) + q);
+  await run({ GITHUB_USER_NAME: 'demo', OUTPUTS: outputs.join('\n') });
+  const read = (extension) => fs.readFileSync(path.join(dir, 'scan.' + extension));
+  const svg = read('svg').toString();
+  assert.match(svg, /Fast spin echo · 75° RF/);
+  assert.match(svg, /Center TE 28 ms/);
+  assert.match(svg, /Shot 13\/13 · Echo 4\/4 · TE 56 ms/);
+  const p = parseOutputs(outputs[0])[0].protocol;
+  const data = calendar.sample();
+  const s = mri.createScan(data.counts, 'interleaved', p);
+  const first = svg.match(/<rect [^>]*fill="(#[a-f0-9]+)"><title>Original:/);
+  assert.equal(first[1], mri.pixelColor(s, s.frame(52), 0, 0, THEMES.dark));
+  const html = read('html').toString();
+  assert.ok(html.includes(JSON.stringify(p)));
+  assert.equal(read('png').readUInt32BE(20), 466);
+  assert.doesNotMatch(svg, /NaN|undefined|Infinity/);
+});

@@ -955,8 +955,41 @@
     .gri-wrapper .gri-step:enabled:hover { color:var(--gri-accent); border-color:var(--gri-border) }
     .gri-wrapper .gri-seek { display:flex; align-items:center; flex:1 1 120px; min-width:0 }
     .gri-wrapper input[type="range"] { width:100%; margin:0; min-width:0; background:transparent; border:0; padding:0; height:28px; min-height:0; cursor:pointer; accent-color:var(--gri-accent); touch-action:pan-y }
-    .gri-wrapper .gri-order { margin-left:auto; display:flex; align-items:center; gap:6px; color:var(--gri-dim); font-size:11px }
-    .gri-wrapper .gri-order select { font-size:12px; padding-right:4px }
+    .gri-wrapper [hidden] { display:none !important }
+    .gri-wrapper .gri-choices, .gri-wrapper .gri-seq-head, .gri-wrapper label, .gri-wrapper .gri-shot { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+    .gri-wrapper .gri-choices { margin:0 0 14px; gap:14px }
+    .gri-wrapper label { font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--gri-dim); flex:initial; min-width:0 }
+    .gri-wrapper select { color:var(--gri-text); font-size:12px; min-width:0; padding:5px 8px; font-family:inherit }
+    .gri-wrapper .gri-choices label { flex:1 }
+    .gri-wrapper .gri-choices select { flex:1 }
+    .gri-wrapper .gri-physics { border-top:1px solid var(--gri-border); margin-top:16px; padding-top:14px }
+    .gri-wrapper .gri-seq-head strong { margin-right:auto; font-size:13px }
+    .gri-wrapper .gri-seq-head button { font-size:11px }
+    .gri-wrapper .gri-inputs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:10px 0 }
+    .gri-wrapper .gri-inputs label { display:block; line-height:1.7 }
+    .gri-wrapper input[type="number"] { width:100%; padding:6px 7px; font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--gri-text); border-radius:6px; min-height:34px; background:var(--gri-canvasBg); border:1px solid var(--gri-border) }
+    .gri-wrapper .gri-warning { color:var(--gri-im); font-size:11px }
+    .gri-wrapper .gri-warning:not(:empty) { margin-bottom:8px }
+    .gri-wrapper .gri-curves { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 0 }
+    .gri-wrapper .gri-curves > div { min-width:0; background:var(--gri-canvasBg); border:1px solid var(--gri-border); border-radius:8px; padding:7px 9px 0 }
+    .gri-wrapper .gri-curves svg { display:block; width:100%; height:auto }
+    .gri-wrapper .gri-curves .gri-legend { font-size:11px }
+    .gri-wrapper .gri-shot { color:var(--gri-textSecondary); justify-content:space-between; font-size:11px; font-variant-numeric:tabular-nums }
+    .gri-wrapper .gri-summary, .gri-wrapper .gri-note { color:var(--gri-dim); font-size:11px; line-height:1.5 }
+    .gri-wrapper .gri-note { margin-top:6px }
+    @container (max-width:560px) {
+      .gri-wrapper .gri-choices { gap:8px }
+      .gri-wrapper .gri-choices label { display:block }
+      .gri-wrapper .gri-choices select { width:100%; margin-top:4px; padding-inline:4px }
+      .gri-wrapper .gri-seq-head strong { flex-basis:100% }
+      .gri-wrapper .gri-inputs { grid-template-columns:repeat(3,minmax(0,1fr)) !important }
+      .gri-wrapper input[type="number"] { font-size:16px }
+      .gri-wrapper .gri-shot { gap:4px 10px }
+      .gri-wrapper .gri-curves .gri-legend { font-size:10px }
+    }
+    @container (max-width:420px) {
+      .gri-wrapper .gri-curves { grid-template-columns:1fr }
+    }
     .gri-wrapper :focus-visible { outline:2px solid var(--gri-accent); outline-offset:2px }
     @container (max-width:560px) {
       .gri-wrapper .gri-card { padding:15px 12px }
@@ -977,7 +1010,7 @@
       .gri-wrapper .gri-tip { font-size:clamp(9px, 3cqw, 11px) }
     }
     @container (max-width:345px) {
-      .gri-wrapper .gri-order span, .gri-wrapper .gri-legend .gri-index { display:none }
+      .gri-wrapper .gri-legend .gri-index { display:none }
       .gri-wrapper .gri-hud { font-size:10px }
     }
   `;
@@ -987,6 +1020,104 @@
   const LP = 26,
     TP = 16,
     ROW_HEIGHT = 96;
+
+  function scanControls(id) {
+    const inputs = {
+      tr: 'TR · ms',
+      te: 'TE · ms',
+      flip: 'Flip · °',
+      t1: 'T1 · ms',
+      t2: 'T2 · ms',
+      etl: 'Echoes',
+      t2prime: 'T2′ · ms',
+    };
+    const fields = Object.entries(inputs)
+      .map(
+        ([key, label]) =>
+          `<label id="gri-field-${key}-${id}"><span id="gri-label-${key}-${id}">${label}</span>
+        <input type="number" id="gri-${key}-${id}" step="${key === 'etl' ? 1 : 'any'}" aria-describedby="gri-validation-${id}" required>
+      </label>`
+      )
+      .join('');
+    return {
+      choices: `<div class="gri-choices">
+      <label>Sequence
+        <select id="gri-sequence-${id}" aria-label="Pulse sequence">
+          ${Object.entries(presets)
+            .map(([key, p]) => `<option value="${key}">${p.label}</option>`)
+            .join('')}
+        </select>
+      </label>
+      <label>Order
+        <select id="gri-order-${id}" aria-label="Acquisition order">
+          ${Object.entries(orders)
+            .map(([key, label]) => `<option value="${key}">${label}</option>`)
+            .join('')}
+        </select>
+      </label>
+    </div>
+    `,
+      settings: `<div class="gri-physics" id="gri-physics-${id}" hidden>
+      <div class="gri-seq-head">
+        <strong>RF &amp; relaxation</strong>
+        <label>Model
+         <select id="gri-map-${id}" aria-label="Relaxation model">
+          <option value="uniform">Uniform</option><option value="activity">By activity</option>
+         </select>
+        </label>
+        <button type="button" id="gri-reset-${id}">Reset</button>
+      </div>
+      <div class="gri-inputs" id="gri-inputs-${id}">${fields}</div>
+      <div class="gri-warning" id="gri-validation-${id}" role="alert"></div>
+      <div id="gri-summary-${id}" class="gri-summary"></div>
+      <div class="gri-curves" id="gri-curves-${id}"></div>
+      <div class="gri-shot" id="gri-shot-${id}"></div>
+      <div class="gri-note" id="gri-note-${id}"></div>
+    </div>`,
+    };
+  }
+
+  function plotsForShot(scan) {
+    const { shot, protocol: p } = scan;
+    const last = shot.echoes.at(-1).time;
+    // The two plots have separate linear time axes so early echoes remain
+    // legible even for long TR. Both use the same reference material (M0 = 1).
+    const plot = (isZ) => {
+      const duration = isZ ? p.tr : last;
+      const color = isZ ? 'var(--gri-accent)' : 'var(--gri-im)';
+      const name = isZ ? 'Mz · recovery' : '|Mxy| · echo window';
+      const x = (t) => +(12 + (256 * t) / duration).toFixed(3);
+      const y = (v) => +((isZ ? 46 : 77) - (isZ ? 31 : 62) * v).toFixed(3);
+      const points = shot.trace
+        .filter((s) => s.time <= duration)
+        .map((s) => `${x(s.time)},${y(isZ ? s.mz : Math.hypot(s.mx, s.my))}`)
+        .join(' ');
+      const pulses = shot.pulses
+        .map(
+          (q) => `<path d="M${x(q.time)} 77V14" stroke="var(--gri-border)" stroke-dasharray="3 3"/>
+        <path d="M${x(q.time)} 13v${-q.angle / 18}" stroke="var(--gri-textSecondary)" stroke-width="2.5"/>`
+        )
+        .join('');
+      const markers = isZ
+        ? ''
+        : shot.echoes
+            .map(
+              (e) =>
+                `<circle cx="${x(e.time)}" cy="${y(Math.hypot(e.mx, e.my))}" r="2.6" fill="${color}"/>`
+            )
+            .join('');
+      return `<div><div class="gri-legend"><strong style="color:${color}">${name}</strong><span>${+duration.toFixed(4)} ms</span></div>
+      <svg viewBox="0 0 280 90" role="img" aria-label="${name} from 0 to ${+duration.toFixed(4)} milliseconds">
+        <path d="M12 15H268M12 77H268" stroke="var(--gri-border)"/>
+        ${pulses}
+        <path d="M12 ${y(0)}H268" stroke="var(--gri-dim)" opacity=".5"/>
+        <g fill="var(--gri-dim)" font-size="9"><text x="1" y="18">1</text><text x="1" y="${y(0) + 3}">0</text></g>
+        <polyline points="${points}" stroke="${color}" stroke-width="1.7" stroke-linejoin="round" fill="none"/>
+        ${markers}
+      </svg></div>`;
+    };
+    return plot(false) + plot(true);
+  }
 
   class GRIRenderer {
     constructor(container, options, data) {
@@ -1009,6 +1140,7 @@
         watermark,
         speed,
         order,
+        protocol: options.protocol,
         showKSpace,
         showEcho,
         showHUD,
@@ -1042,6 +1174,7 @@
     createDOM() {
       const { showKSpace, showEcho, showHUD } = this.options;
       const id = this.id;
+      const controls = scanControls(id);
       const plots = [
         showKSpace &&
           `<div class="gri-plot">
@@ -1079,9 +1212,10 @@
               <span class="gri-status" id="gri-status-${id}"></span>
             </div>
             <div class="gri-params" id="gri-params-${id}"></div>
+            ${controls.choices}
             <div class="gri-caption">
               <span><strong>Reconstruction</strong> · |iFFT|</span>
-              <span title="Root mean square error in contribution counts">RMSE <b id="gri-error-${id}"></b></span>
+              <span title="Root mean square error against the fully sampled image for this protocol">RMSE <b id="gri-error-${id}"></b></span>
             </div>
             <div class="gri-panel" id="gri-panel-${id}">
               <canvas id="gri-main-${id}" tabindex="0" aria-describedby="gri-tip-${id}"></canvas>
@@ -1096,13 +1230,8 @@
                 <input id="gri-lines-${id}" type="range" aria-label="Acquired k-space lines" min="0" step="1">
                 <button class="gri-step" type="button" id="gri-next-${id}" aria-label="Next line" title="Next line">+</button>
               </div>
-              <div class="gri-order">
-                <span>Order</span>
-                <select id="gri-order-${id}" aria-label="Acquisition order">
-                  <option value="centric">Centric</option><option value="linear">Linear</option>
-                </select>
-              </div>
             </div>
+            ${controls.settings}
           </div>
         </section>`;
       this.canvas = this.el('main');
@@ -1142,13 +1271,14 @@
 
     setData(input) {
       const data = normalize(input);
-      this.scan = mri.createScan(data.counts, this.options.order);
+      this.scan = mri.createScan(data.counts, this.options.order, this.options.protocol);
       this.data = data;
       this.weeks = this.scan.width;
       this.total = this.scan.total;
       this.monthLabels = monthLabels(data.dates);
       this.slider.max = this.weeks;
       this.orderSelect.value = this.options.order;
+      this.updateSettings();
       if (this.signal) this.signal.textContent = String(this.total);
       const dates = data.dates.flat();
       const valid = dates.filter(Boolean);
@@ -1172,11 +1302,85 @@
       this.resize(true);
     }
 
+    setProtocol(patch = {}) {
+      const current = this.scan.protocol;
+      const { t1, t2, t2prime, map } = current;
+      const defaults =
+        patch.sequence !== undefined && patch.sequence !== current.sequence
+          ? { t1, t2, t2prime, map }
+          : current;
+      this.applyProtocol({ ...defaults, ...patch });
+    }
+
+    applyProtocol(next, editing = false) {
+      this.scan = createScan(this.data.counts, this.options.order, next);
+      this.updateSettings(editing);
+      this.draw();
+    }
+
+    updateSettings(editing = false) {
+      const { protocol: p, shot, shots, durationMs, effectiveTE } = this.scan;
+      this.options.protocol = p;
+      this.el('sequence').value = p.sequence;
+      this.el('physics').hidden = !shot;
+      this.el('validation').textContent = '';
+      if (!shot) return;
+      this.el('map').value = p.map;
+      this.el('field-etl').hidden = p.sequence !== 'fse';
+      this.el('field-t2prime').hidden = p.sequence !== 'gre';
+      this.el('label-te').textContent = p.sequence === 'fse' ? 'Spacing · ms' : 'TE · ms';
+      this.el('inputs').style.gridTemplateColumns =
+        `repeat(${p.sequence === 'se' ? 5 : 6}, minmax(0,1fr))`;
+      if (!editing) for (const key of parameters) this.el(key).value = String(p[key]);
+      const rf =
+        p.sequence === 'gre' ? `T2* ${+shot.t2star.toFixed(2)} ms` : `${p.etl} × 180° refocus`;
+      this.el('summary').textContent =
+        `${p.flip}° RF · ${rf} · Center TE ${+effectiveTE.toFixed(3)} ms · ${shots} shots · ${(durationMs / 1000).toFixed(2)} s`;
+      this.el('curves').innerHTML = plotsForShot(this.scan);
+      this.echoMarkers = this.el('curves').querySelectorAll('circle');
+      this.el('note').textContent =
+        p.map === 'activity'
+          ? 'Reference curves use the entered T1 and T2. Days with 0–1 or 5+ contributions use shorter or longer synthetic relaxation times.'
+          : 'All days share T1 and T2. Pulse marks show RF timing. Dots mark echoes. Signal is relative to equilibrium.';
+    }
+
+    readSettings() {
+      const next = { ...this.scan.protocol };
+      for (const key of parameters) {
+        if (this.el('field-' + key).hidden) continue;
+        const raw = this.el(key).value;
+        next[key] = raw.trim() === '' ? NaN : Number(raw);
+      }
+      try {
+        this.applyProtocol(next, true);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        this.el('validation').textContent = error.message + ' Showing the last valid scan.';
+      }
+    }
+
+    displayShot(frame) {
+      const { shot, protocol: p, shots } = this.scan;
+      if (!shot) return;
+      const echo = shot.echoes[frame.echoNumber - 1];
+      this.echoMarkers.forEach((marker, i) => {
+        const active = i + 1 === frame.echoNumber;
+        marker.setAttribute('r', active ? '4' : '2.6');
+        marker.setAttribute('stroke', active ? 'var(--gri-text)' : 'none');
+      });
+      const value = echo ? `${(100 * Math.hypot(echo.mx, echo.my)).toFixed(1)}%` : '—';
+      this.el('shot').innerHTML = `<span>Shot <b>${frame.shotNumber} / ${shots}</b></span>
+       <span>Echo <b>${frame.echoNumber} / ${p.etl}</b></span>
+       <span>TE <b>${echo ? +echo.time.toFixed(3) + ' ms' : '—'}</b></span>
+       <span>Ref. signal <b>${value}</b></span>`;
+    }
+
     setOrder(order) {
       if (order === this.options.order) return;
-      this.scan = mri.createScan(this.data.counts, order);
+      this.scan = mri.createScan(this.data.counts, order, this.options.protocol);
       this.options.order = order;
       this.orderSelect.value = order;
+      this.updateSettings();
       this.draw();
     }
 
@@ -1219,6 +1423,14 @@
       listen(this.previous, 'click', () => this.seek(Math.max(0, this.frame.lines - 1)));
       listen(this.next, 'click', () => this.seek(Math.min(this.weeks, this.frame.lines + 1)));
       listen(this.orderSelect, 'change', () => this.setOrder(this.orderSelect.value));
+      listen(this.el('sequence'), 'change', () =>
+        this.setProtocol({ sequence: this.el('sequence').value })
+      );
+      listen(this.el('map'), 'change', () => this.setProtocol({ map: this.el('map').value }));
+      listen(this.el('reset'), 'click', () =>
+        this.applyProtocol({ sequence: this.scan.protocol.sequence })
+      );
+      for (const key of parameters) listen(this.el(key), 'input', () => this.readSettings());
       listen(this.canvas, 'pointermove', (event) => this.inspect(event));
       listen(this.canvas, 'pointerdown', (event) => this.inspect(event));
       listen(this.canvas, 'pointerleave', (event) => {
@@ -1268,7 +1480,11 @@
       const x = LP + ((w % this.columns) + 0.5) * CONFIG.P;
       const y = Math.floor(w / this.columns) * ROW_HEIGHT + TP + d * CONFIG.P;
       const value = this.frame.magnitude[index].toFixed(2);
-      this.tip.textContent = `Reconstructed |iFFT| ${value}\nOriginal: ${cellLabel(this.data, w, d)}`;
+      const { shot, target } = this.scan;
+      const reference = shot
+        ? `Full scan ${Math.hypot(target.re[index], target.im[index]).toFixed(2)}\n`
+        : '';
+      this.tip.textContent = `Reconstructed |iFFT| ${value}\n${reference}Original: ${cellLabel(this.data, w, d)}`;
       this.tip.hidden = false;
       const left = box.left - panel.left + (x * box.width) / this.width - this.tip.offsetWidth / 2;
       this.tip.style.left =
@@ -1344,6 +1560,7 @@
       const pe = n ? this.scan.order[n - 1] - Math.floor(this.weeks / 2) : null;
       const frequency = pe == null ? '—' : (pe > 0 ? '+' : '') + pe;
       this.drawMain(frame);
+      this.displayShot(frame);
       if (!this.tip.hidden) this.showDate(this.cursor);
       if (this.kx) this.drawK(frame, frequency);
       if (this.ex) this.drawReadout(n, frequency);

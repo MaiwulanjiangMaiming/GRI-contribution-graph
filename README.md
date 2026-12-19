@@ -2,9 +2,9 @@
 
 [![Generate GRI](https://img.shields.io/github/actions/workflow/status/MaiwulanjiangMaiming/GRI-contribution-graph/main.yml?label=demo&style=flat-square)](https://github.com/MaiwulanjiangMaiming/GRI-contribution-graph/actions)
 
-GRI reconstructs a GitHub contribution calendar one k-space line at a time. A 2D FFT turns the daily counts into a complex spectrum. Each new line changes the whole image through an inverse FFT.
+GRI turns a GitHub calendar into an MRI simulation. Choose a pulse sequence, change the relaxation times and reconstruct a 2D image from the acquired Fourier lines.
 
-Open [index.html](index.html) locally, drag the slider to **26 / 52**, then switch **Centric** to **Linear**. Watch which frequencies appear, how much energy they carry and what happens to the reconstructed calendar.
+Open [index.html](index.html) locally and drag the slider to **52 / 52**. In **Fast spin echo**, switch **Centric** to **Linear**. On the saved calendar the center line moves from echo 1 (22 ms) to echo 3 (66 ms). Switch to **Ideal FFT** for the original contribution counts. [See the changes](CHANGELOG.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MaiwulanjiangMaiming/GRI-contribution-graph/output/gri-dark.svg" />
@@ -95,16 +95,23 @@ with:
   outputs: |
     dist/gri-dark.svg?theme=dark
     dist/gri-light.svg?theme=light
-    dist/scanner.html?theme=dark&speed=slow&order=linear
+    dist/scanner.html?theme=dark&speed=slow&sequence=fse&etl=4&order=linear
+    dist/spin.svg?sequence=se&tr=700&te=18&t1=900&t2=80
+    dist/gradient.svg?sequence=gre&flip=20&order=interleaved
     dist/preview.png?theme=light&watermark=1
 ```
 
-| Option      | Default   | Meaning                                                                                                               |
-| ----------- | --------- | --------------------------------------------------------------------------------------------------------------------- |
-| `theme`     | `dark`    | `dark` or `light`                                                                                                     |
-| `speed`     | `normal`  | Acquisition takes 10 s with `slow`, 6 s with `normal` and 3 s with `fast`. Each loop holds the final image for 2.4 s. |
-| `order`     | `centric` | Read the center line first and alternate sides, or choose `linear` for left to right.                                 |
-| `watermark` | `0`       | `1` overlays the GRI letters on the completed image only. It leaves the input, spectrum and reconstruction unchanged. |
+| Option                | Default     | Meaning                                                                                                               |
+| --------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `theme`               | `dark`      | `dark` or `light`                                                                                                     |
+| `speed`               | `normal`    | Playback takes 10 s with `slow`, 6 s with `normal` and 3 s with `fast`. Each loop holds the final image for 2.4 s.    |
+| `order`               | `centric`   | Choose `centric`, `linear` or `interleaved` for Cartesian line order.                                                 |
+| `sequence`            | `ideal`     | Use `se`, `gre` or `fse` to enable RF and relaxation.                                                                 |
+| `tr`, `te`            | preset      | Repetition time and echo time in ms. For FSE, `te` is the echo spacing.                                               |
+| `flip`, `etl`         | preset      | Excitation angle from 0° to 180° and echoes per shot (1–32 for FSE, 1 otherwise).                                     |
+| `t1`, `t2`, `t2prime` | 900, 90, 60 | Longitudinal, transverse and reversible dephasing times in ms.                                                        |
+| `map`                 | `uniform`   | Use `activity` for synthetic contrast variation.                                                                      |
+| `watermark`           | `0`         | `1` overlays the GRI letters on the completed image only. It leaves the input, spectrum and reconstruction unchanged. |
 
 SVG and HTML generation use Node.js alone. PNG generation uses `rsvg-convert` or the built-in `sips` on macOS. On GitHub-hosted Ubuntu runners the Action installs `librsvg2-bin` when a PNG is requested. On self-hosted Linux, install that package before exporting PNGs.
 
@@ -122,6 +129,7 @@ Include the container and the browser script on your page. The script is also av
     theme: 'dark',
     speed: 'normal',
     order: 'centric',
+    protocol: { sequence: 'fse', etl: 4 },
     watermark: false,
   }).catch(console.error);
 </script>
@@ -137,6 +145,7 @@ const data = GRI.calendar.fromDays([
 ]);
 const scanner = await GRI.init({ container: '#gri-container', username: 'example', data });
 scanner.seek(1); // Pause after exactly one line.
+scanner.setProtocol({ sequence: 'gre', tr: 40, te: 6, flip: 22 });
 scanner.setOrder('linear'); // Preserve the number of acquired lines.
 scanner.setTheme('light');
 scanner.start(); // Resume acquisition.
@@ -145,14 +154,31 @@ scanner.start(); // Resume acquisition.
 
 ## How the scan works
 
-GRI uses the calendar as an image for a numerical simulation of Cartesian sampling. It models Fourier encoding and reconstruction only. It does not simulate tissue, RF pulses or scanner hardware.
+### Pulse sequences and timing
+
+The homepage opens in fast spin echo. The library and Action default to Ideal FFT so existing embeds retain the original counts. Switching sequences loads its timing and flip defaults while preserving the material settings. **Reset** restores the selected preset.
+
+| Sequence               |      TR | TE or spacing | Flip | What each shot records                                                    |
+| ---------------------- | ------: | ------------: | ---: | ------------------------------------------------------------------------- |
+| Ideal FFT (`ideal`)    |       — |             — |    — | Unweighted count data                                                     |
+| Spin echo (`se`)       |  650 ms |         16 ms |  90° | One line after a 180° pulse at TE/2                                       |
+| Spoiled GRE (`gre`)    |   40 ms |          6 ms |  22° | One line with T2\* decay and complete spoiling before the next excitation |
+| Fast spin echo (`fse`) | 1800 ms |         22 ms |  90° | Four lines by default, one per refocused echo                             |
+
+Each count sets equilibrium magnetization M0. A hard RF pulse rotates the magnetization about the y axis. Between pulses Mz recovers toward M0 with time constant T1 and the transverse components decay with T2. A symmetric Lorentzian spread of static offsets adds reversible dephasing. For GRE this gives `1/T2* = 1/T2 + 1/T2′`. Ideal 180° x pulses refocus that spread at the spin echoes. The model solves for periodic steady state with complete transverse spoiling before each repetition. See [Michigan’s Bloch and GRE equations](https://socr.umich.edu/BPAD1/BPAD1_notes/BPAD1_Chap04_MRI.html) and [Warwick’s spin echo derivation](https://warwick.ac.uk/fac/sci/physics/research/condensedmatt/imr_cdt/news_events/workshops/kick_off_workshop_2012/course_material/m2_mri/m2_handout_2_dl.pdf#page=7).
+
+**Uniform** uses one set of material parameters. **By activity** multiplies T1 and T2 respectively by 0.65 and 0.55 for 0–1 contributions, 1 and 1 for 2–4, and 1.45 and 1.8 for 5 or more. These are synthetic classes for experimenting with contrast. The curves show the reference material at M0 = 1, with the transverse echo window and the full TR on separate time axes.
+
+TR must exceed the last echo time. One shot occupies one TR, including a partial final group. The displayed duration is `ceil(weeks / etl) × TR`. Playback advances evenly by line for inspection. FSE combines lines with different T2 weighting, so changing their order can change contrast and sharpness even at full sampling. See [Tamir et al. on FSE echo modulation](https://pmc.ncbi.nlm.nih.gov/articles/PMC4990508/). The simulation assumes instantaneous readout per line and ideal refocusing. It omits gradient waveforms, scanner noise and hardware constraints.
+
+### Sampling and reconstruction
 
 1. **Input.** Each column is a UTC week starting on Sunday. Each row is a weekday. The input is the daily contribution count. Missing dates in partial weeks contribute zeros and stay hidden in the calendar. A dated cell with zero contributions remains inspectable.
-2. **2D FFT.** GRI transforms both axes, then shifts the zero frequency to the center. Radix-2 FFTs and Bluestein’s algorithm keep the exact calendar dimensions, including 53 × 7. Only Bluestein’s internal convolution buffer needs padding.
-3. **Acquisition.** Each phase-encoding (PE) line is a column of seven complex coefficients. Centric order visits PE 0, +1, −1, +2, −2 and so on. Linear order starts at the left edge. Unacquired coefficients remain zero. The k-space display uses normalized `log(1 + |K|)`. The readout plots the real and imaginary parts of the newest line on a shared scale.
-4. **Reconstruction.** Each frame computes `ifft2d(ifftshift(acquiredKSpace))` with both complex components intact. The image shows the magnitude. Hover or tap a date to compare the current value with its original count. After the first centric line, every week has the same weekday averages. Later lines add detail along the week axis.
+2. **2D FFT.** For each distinct echo, GRI transforms the complex transverse image along both axes, then shifts the zero frequency to the center. Radix-2 FFTs and Bluestein’s algorithm keep the exact calendar dimensions, including 53 × 7. Only Bluestein’s internal convolution buffer needs padding.
+3. **Acquisition.** Each phase-encoding (PE) line is a column of seven complex coefficients. Centric order visits PE 0, +1, −1, +2, −2 and so on. Linear order starts at the left edge. Interleaved order visits even column indices first, then odd ones. Unacquired coefficients remain zero. The k-space display uses normalized `log(1 + |K|)`. The readout plots the real and imaginary parts of the newest line on a shared scale.
+4. **Reconstruction.** Each frame computes `ifft2d(ifftshift(acquiredKSpace))` with both complex components intact. The image shows the magnitude. Hover or tap a date to compare the current value with its original count. In ideal mode the first centric line gives every week the same weekday averages. Later lines add detail along the week axis.
 
-**Energy** measures the acquired fraction of the sum of squared Fourier magnitudes, before display scaling. A calendar with no activity reports 0% throughout. **RMSE** measures the root mean square of the complex reconstruction error over the entire matrix, in contributions. The contribution total stays fixed. The slider and **−** / **+** buttons pause playback for comparison.
+**Energy** measures the acquired fraction of the sum of squared Fourier magnitudes, before display scaling. A calendar with no activity reports 0% throughout. **RMSE** compares the complex image with the fully sampled image for the same sequence and order. Only Ideal FFT compares directly with the original counts. The contribution total stays fixed. The slider and **−** / **+** buttons pause playback for comparison.
 
 ### Numerical API
 
@@ -161,7 +187,8 @@ The package entry point and browser script expose the same `GRI.mri` functions. 
 ```js
 const GRI = require('.');
 const { counts } = GRI.calendar.sample();
-const scan = GRI.mri.createScan(counts, 'centric');
+const scan = GRI.mri.createScan(counts, 'centric', { sequence: 'fse', te: 22, etl: 4 });
+console.log(scan.effectiveTE, scan.shots, scan.durationMs); // 22, 13, 23400
 const half = scan.frame(Math.floor(scan.width / 2));
 console.log(half.energy, half.error);
 const reconstructed = GRI.mri.ifft2d(GRI.mri.ifftshift(half.kSpace));
@@ -169,9 +196,10 @@ console.log(reconstructed.re[0], reconstructed.im[0]);
 console.log(scan.frame(scan.width).error); // Close to floating-point zero.
 ```
 
+- `GRI.mri.rotateRF([x,y,z], angle, phase)` uses degrees. `GRI.mri.relax([x,y,z], ms, t1, t2, m0, hz)` evolves a single magnetization vector with optional off-resonance in Hz. `GRI.mri.simulateShot(protocol)` returns pulse times, echoes and a normalized trace for a physical sequence.
 - `fft2d` and `ifft2d` accept real columns `counts[x][y]` or complex planes `{ width, height, re, im }`. Both return new complex planes with `Float64Array` components indexed by `x * height + y`. The forward FFT uses a negative exponent. The inverse scales by `1 / (width * height)`.
 - `fftshift` centers the spectrum and `ifftshift` restores FFT order. Use them in this order even when an axis has odd length.
-- `scan.frame(n)` accepts integers from zero through the width. It returns a line mask (`acquired`), centered `kSpace`, complex `image`, `magnitude`, `energy` and `error`. Treat the returned arrays as read-only because frames are cached for replay.
+- `scan.frame(n)` accepts integers from zero through the width. It returns `shotNumber`, `echoNumber`, a line mask (`acquired`), centered `kSpace`, complex `image`, `magnitude`, `energy` and `error`. Treat the returned arrays as read-only because frames are cached for replay.
 
 For legacy browser embeds, load `gri-core.js` before `gri.js` or `svg-generator.js`. Node.js loads the core automatically. Supply `counts` to the legacy scanner when available. With only a grid, the grid levels become the input intensities.
 

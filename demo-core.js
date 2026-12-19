@@ -66,6 +66,7 @@
     container = '#scanner-wrapper',
     theme = 'dark',
     order = 'centric',
+    protocol,
     data = 'fake',
     username,
   } = {}) {
@@ -75,6 +76,7 @@
       container,
       theme,
       order,
+      protocol,
       username: username || (sample ? 'Sample' : 'Snapshot'),
       data: calendar.dates ? calendar : GRI.calendar.fromCounts(calendar),
       watermark: sample,
@@ -140,7 +142,7 @@
     }
 
     setTheme(theme);
-    scanner = await init({ theme, data: 'snapshot' });
+    scanner = await init({ theme, data: 'snapshot', protocol: { sequence: 'fse' } });
     function followSystem(event) {
       setTheme(event.matches ? 'light' : 'dark');
     }
@@ -171,7 +173,13 @@
       status.textContent = '';
       try {
         const data = await GRI.fetchData(user, token);
-        scanner = await init({ username: user, theme, data, order: scanner.options.order });
+        scanner = await init({
+          username: user,
+          theme,
+          data,
+          order: scanner.options.order,
+          protocol: scanner.options.protocol,
+        });
         source.textContent = token
           ? `GitHub GraphQL · @${user}`
           : `Public contributions for @${user}`;

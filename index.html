@@ -280,8 +280,8 @@
     <main>
       <h1>Reconstruct your GitHub contributions</h1>
       <p>
-        Drag the slider to collect k-space lines. Each line updates the entire image through a 2D
-        inverse FFT. Try the saved calendar or <a href="#load-calendar">load your own</a>.
+        Choose a pulse sequence and drag the slider to collect k-space lines. Try the saved calendar
+        or <a href="#load-calendar">load your own</a>.
       </p>
       <div class="row">
         <span id="data-source" role="status">Saved calendar · Sep 2025 – Sep 2026</span>
@@ -295,19 +295,23 @@
       <details class="guide">
         <summary>How to read the scan</summary>
         <p>
-          The 2D FFT turns daily counts into a grid of spatial frequencies. Each phase-encoding (PE)
-          line contains seven complex samples. The two readout curves show the real and imaginary
-          parts of the latest line.
+          Each daily count sets the equilibrium magnetization. The RF flip creates transverse
+          signal. T1 controls how quickly longitudinal magnetization returns, and T2 controls how
+          quickly transverse signal fades. The charts show one simulated repetition.
         </p>
         <p>
-          Pause halfway and switch between <strong>Centric</strong> and <strong>Linear</strong>.
-          Centric starts in the middle of k-space, collecting the broad patterns first. Linear
-          starts on the left. Both recover the same calendar once all lines are in.
+          <strong>Spin echo</strong> uses a 180° refocusing pulse.
+          <strong>Spoiled GRE</strong> includes extra dephasing (T2′).
+          <strong>Fast spin echo</strong> acquires several lines per excitation. Switch from Centric
+          to Linear or Interleaved and watch which echo reaches the center of k-space. That choice
+          can change the final image.
         </p>
         <p>
-          <strong>Energy</strong> is the share of spectral energy collected.
-          <strong>RMSE</strong> measures the reconstruction error in contributions. Hover or tap a
-          day to compare its reconstructed magnitude with the original count.
+          Each echo contributes seven complex Fourier samples to a line. The inverse FFT uses all
+          lines collected so far. <strong>Energy</strong> is the share of spectral energy collected.
+          <strong>RMSE</strong> compares the image with a complete scan at the same settings. Try
+          <strong>Ideal FFT</strong> to recover the original counts. Hover or tap a day to inspect
+          it.
         </p>
       </details>
       <h2 id="load-calendar">Load a GitHub calendar</h2>

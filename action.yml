@@ -19,7 +19,11 @@ inputs:
       Supported query options:
         - theme: dark | light (default: dark)
         - speed: slow | normal | fast (SVG and HTML)
-        - order: centric | linear (k-space acquisition order, default: centric)
+        - order: centric | linear | interleaved (default: centric)
+        - sequence: ideal | se | gre | fse (default: ideal)
+        - tr, te, t1, t2, t2prime: milliseconds (te is echo spacing for fse)
+        - flip: excitation angle in degrees, etl: echoes per shot for fse
+        - map: uniform | activity (default: uniform)
         - watermark: 0 | 1 (visual overlay only, disabled by default)
     required: false
     default: |

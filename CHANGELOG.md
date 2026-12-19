@@ -1,5 +1,12 @@
 # GRI changes
 
+## 2.0 · Phase 2 — RF pulses and relaxation
+
+- Simulate RF rotations, T1 recovery, T2 decay, reversible dephasing and periodic steady state. Choose spin echo, spoiled GRE, fast spin echo or the original ideal FFT.
+- Assign a Fourier line to each echo. Add interleaved sampling alongside centric and linear ordering. Report acquisition duration and the echo time at the center of k-space.
+- Edit timing, excitation angle and synthetic relaxation parameters on the scanner. Inspect the magnetization curves, current shot, echo and full-scan reference without losing progress.
+- Apply the same protocols in the Action and standalone HTML, SVG and PNG exports. The homepage defaults to fast spin echo. The API and Action keep ideal FFT as their default.
+
 ## 2.0 · Phase 1 — Fourier reconstruction
 
 - Transform daily counts with a complex 2D FFT at the calendar's native size. Acquire centered or linear k-space lines and reconstruct each partial image with a zero-filled inverse FFT.

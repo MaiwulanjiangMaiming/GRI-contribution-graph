@@ -12,6 +12,7 @@ function control(value = '') {
   return {
     value,
     clientWidth: 270,
+    querySelectorAll: () => [],
     getContext: () => new Proxy({}, { get: () => () => {} }),
     style: {},
     classList: { toggle() {} },
@@ -237,4 +238,55 @@ test('README code follows the username and output branch without making any requ
   inputs['output-branch'].fire('input');
   assert.equal(inputs.copy.disabled, true);
   assert.equal(requests.length, 0);
+});
+
+test('sequence controls preserve acquisition progress and update timing, echo train and model', async () => {
+  const { inputs, scans } = await page();
+  const s = scans[0];
+  const edit = (name, value, kind = 'input') => {
+    const el = s.el(name);
+    el.value = String(value);
+    el.fire(kind);
+  };
+  assert.equal(s.scan.protocol.sequence, 'fse');
+  assert.equal(s.scan.effectiveTE, 22);
+  assert.equal(s.scan.shots, 13);
+  s.seek(26);
+  edit('order', 'linear', 'change');
+  assert.equal(s.scan.effectiveTE, 66);
+  assert.equal(s.frame.lines, 26);
+  assert.match(s.el('shot').innerHTML, /2 \/ 4/);
+  const before = s.scan;
+  edit('tr', 50);
+  assert.match(s.el('validation').textContent, /last echo/);
+  assert.equal(s.scan, before);
+  edit('tr', 2300);
+  edit('etl', 8);
+  assert.equal(s.el('validation').textContent, '');
+  assert.equal(s.scan.shots, 7);
+  assert.equal(s.scan.durationMs, 16100);
+  assert.equal(s.frame.lines, 26);
+  edit('sequence', 'gre', 'change');
+  assert.equal(s.el('field-etl').hidden, true);
+  assert.equal(s.el('field-t2prime').hidden, false);
+  assert.equal(s.scan.protocol.etl, 1);
+  assert.match(s.el('summary').textContent, /T2\* 36 ms/);
+  edit('flip', 0);
+  assert.equal(s.frame.energy, 0);
+  s.el('reset').fire('click');
+  assert.equal(s.scan.protocol.flip, 22);
+  assert.ok(s.frame.energy > 0);
+  edit('sequence', 'ideal', 'change');
+  assert.equal(s.el('physics').hidden, true);
+  assert.equal(s.frame.lines, 26);
+  edit('sequence', 'se', 'change');
+  edit('t2', 70);
+  edit('map', 'activity', 'change');
+  edit('order', 'interleaved', 'change');
+  inputs['username-input'].value = 'octocat';
+  await inputs['load-user'].fire('submit');
+  assert.equal(scans[1].scan.protocol.sequence, 'se');
+  assert.equal(scans[1].scan.protocol.t2, 70);
+  assert.equal(scans[1].scan.protocol.map, 'activity');
+  assert.equal(scans[1].options.order, 'interleaved');
 });
