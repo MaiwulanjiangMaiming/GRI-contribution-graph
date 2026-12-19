@@ -1,95 +1,36 @@
-<h2 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Animated demo of a GitHub contribution graph styled as an MRI scan. Weeks act as phase-encode lines, days as frequency-encode, commits as signal intensity. A scan line sweeps left to right, filling k-space and forming an echo, then reconstructs a contribution image that reads GRI.</h2>
-<div style="padding:1rem 0;">
-  <div style="max-width:640px;margin:0 auto;background:#0b0f14;border:1px solid #1e2b38;border-radius:16px;padding:20px 24px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfeae4;overflow-x:auto;box-shadow:0 1px 3px rgba(0,0,0,0.2),0 8px 24px rgba(0,0,0,0.3);">
-    <!-- Header -->
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#45e0d8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-        <span style="font-size:14px;color:#cfeae4;letter-spacing:0.3px;font-weight:500;">GitHub Resonance Imaging <span style="color:#45e0d8;font-weight:600;">(GRI)</span></span>
-      </div>
-      <span style="display:flex;align-items:center;gap:6px;font-size:11px;background:#0f1f1c;border:1px solid #1a3d36;border-radius:20px;padding:3px 10px;">
-        <span style="width:6px;height:6px;border-radius:50%;background:#45e0d8;animation:pulse 2s ease-in-out infinite;"></span>
-        <span id="gri-status" style="color:#45e0d8;font-weight:500;">ACQUIRING</span>
-      </span>
-    </div>
-    <style>@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}</style>
-
-    <!-- Parameters -->
-    <div style="display:flex;flex-wrap:nowrap;gap:4px;margin-bottom:16px;font-size:10px;overflow-x:auto;">
-      <span style="background:#0f1620;border:1px solid #1e2b38;border-radius:6px;padding:3px 8px;color:#9fc4bd;white-space:nowrap;">Seq <span style="color:#45e0d8;font-weight:600;">GitEcho</span></span>
-      <span style="background:#0f1620;border:1px solid #1e2b38;border-radius:6px;padding:3px 8px;color:#9fc4bd;white-space:nowrap;">TR <span style="color:#45e0d8;font-weight:600;">7 d</span></span>
-      <span style="background:#0f1620;border:1px solid #1e2b38;border-radius:6px;padding:3px 8px;color:#9fc4bd;white-space:nowrap;">TE <span style="color:#45e0d8;font-weight:600;">24 h</span></span>
-      <span style="background:#0f1620;border:1px solid #1e2b38;border-radius:6px;padding:3px 8px;color:#9fc4bd;white-space:nowrap;">FA <span style="color:#45e0d8;font-weight:600;">42&#176;</span></span>
-      <span style="background:#0f1620;border:1px solid #1e2b38;border-radius:6px;padding:3px 8px;color:#9fc4bd;white-space:nowrap;">Matrix <span style="color:#45e0d8;font-weight:600;">52&#215;7</span></span>
-      <span style="background:#0f1620;border:1px solid #1e2b38;border-radius:6px;padding:3px 8px;color:#9fc4bd;white-space:nowrap;">FOV <span style="color:#45e0d8;font-weight:600;">365 d</span></span>
-      <span style="background:#0f1620;border:1px solid #1e2b38;border-radius:6px;padding:3px 8px;color:#9fc4bd;white-space:nowrap;">NEX <span style="color:#45e0d8;font-weight:600;">1</span></span>
-      <span style="background:#0f1620;border:1px solid #1e2b38;border-radius:6px;padding:3px 8px;color:#9fc4bd;white-space:nowrap;">Slice <span style="color:#45e0d8;font-weight:600;">main</span></span>
-    </div>
-
-    <!-- Tooltip -->
-    <div id="gri-tooltip" style="position:fixed;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:6px 10px;font-size:11px;color:#cfeae4;pointer-events:none;opacity:0;transition:opacity 0.15s ease;z-index:1000;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.3);"></div>
-
-    <!-- Main Canvas -->
-    <div style="background:#080c11;border:1px solid #1e2b38;border-radius:12px;padding:12px 14px;position:relative;">
-      <canvas id="gri-main" style="display:block;"></canvas>
-    </div>
-
-    <!-- Bottom Panel -->
-    <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:14px;align-items:flex-start;">
-      <!-- k-space -->
-      <div style="flex:0 0 auto;">
-        <div style="font-size:10px;color:#5d7686;margin-bottom:4px;padding-left:2px;">k-space</div>
-        <canvas id="gri-k" style="border:1px solid #1e2b38;border-radius:8px;background:#080c11;display:block;"></canvas>
-      </div>
-      <!-- Echo -->
-      <div style="flex:0 0 auto;">
-        <div style="font-size:10px;color:#5d7686;margin-bottom:4px;padding-left:2px;">MR signal (echo)</div>
-        <canvas id="gri-echo" style="border:1px solid #1e2b38;border-radius:8px;background:#080c11;display:block;"></canvas>
-      </div>
-      <!-- HUD -->
-      <div style="flex:1;min-width:140px;background:#0f1620;border:1px solid #1e2b38;border-radius:10px;padding:12px 14px;font-size:12px;color:#5d7686;line-height:2;">
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e2b38;padding-bottom:6px;margin-bottom:6px;">
-          <span>PE line</span>
-          <span id="gri-pe" style="color:#cfeae4;font-weight:600;font-family:ui-monospace,monospace;">0 / 52</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e2b38;padding-bottom:6px;margin-bottom:6px;">
-          <span>TR elapsed</span>
-          <span id="gri-tr" style="color:#cfeae4;font-weight:600;font-family:ui-monospace,monospace;">0 wk</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span>&#931; signal</span>
-          <span id="gri-total" style="color:#86f2b0;font-weight:600;font-family:ui-monospace,monospace;">&#8212; au</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Controls -->
-    <div style="display:flex;gap:8px;margin-top:14px;">
-      <button id="gri-play" aria-label="Pause or play scan" style="background:#0f1620;border:1px solid #2a3b49;color:#cfeae4;border-radius:10px;padding:7px 12px;font:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:4px;transition:all .15s ease;box-shadow:0 1px 2px rgba(0,0,0,0.1);" onmouseover="this.style.background='#162233';this.style.borderColor='#3a5063'" onmouseout="this.style.background='#0f1620';this.style.borderColor='#2a3b49'">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-      </button>
-      <button id="gri-rescan" style="background:#0f1620;border:1px solid #2a3b49;color:#cfeae4;border-radius:10px;padding:7px 14px;font:inherit;font-size:12px;cursor:pointer;font-weight:500;transition:all .15s ease;box-shadow:0 1px 2px rgba(0,0,0,0.1);" onmouseover="this.style.background='#162233';this.style.borderColor='#3a5063'" onmouseout="this.style.background='#0f1620';this.style.borderColor='#2a3b49'">Re-scan</button>
-    </div>
-  </div>
-</div>
-<script src="demo-core.js"></script>
-<script>
-(function () {
-  if (!window.GRIDemo) return;
-  GRIDemo.init({
-  colors: {
-    accent: '#45e0d8', dim: '#5d7686',
-    sig: ['#122a1e', '#1f5c3a', '#2f9c5b', '#46d07e', '#86f2b0'],
-    gri: ['#1a3d38', '#2a7a6e', '#3db8a8', '#5ce8d8', '#a0f5ec'],
-    unacq: '#0d141b',
-    accentRGB: [69, 224, 216],
-    status: { ACQ: '#45e0d8', REC: '#45e0d8', DONE: '#86f2b0' },
-    echoAxis: '#27414f',
-    kspaceColor: function (v) {
-      return 'rgb(' + Math.round(v * 110) + ',' + Math.round(30 + v * 215) + ',' + Math.round(170 + v * 70) + ')';
-    }
-  },
-  data: 'fake'
-  });
-})();
-</script>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GRI · Simulated contributions</title>
+    <style>
+      body {
+        margin: 0 auto;
+        max-width: 720px;
+        background: #0d1117;
+        color: #a1afbd;
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+      }
+      p {
+        margin: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>Simulated contributions</p>
+      <div id="scanner-wrapper"></div>
+      <noscript>Enable JavaScript to run the scanner.</noscript>
+    </main>
+    <script src="packages/core/gri-core.js"></script>
+    <script src="demo-core.js"></script>
+    <script>
+      GRIDemo.init({ theme: 'dark', data: 'fake' }).catch(GRIDemo.showError);
+    </script>
+  </body>
+</html>

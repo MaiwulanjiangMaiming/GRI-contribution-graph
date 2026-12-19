@@ -1,8 +1,9 @@
 {
   "name": "github-resonance-imaging",
-  "version": "1.0.0",
-  "description": "GitHub Resonance Imaging (GRI) — An animated MRI scan visualization of GitHub contribution graphs",
-  "repository": "github:rock/github-resonance-imaging",
+  "version": "2.0.0",
+  "description": "GitHub Resonance Imaging (GRI) — Reconstruct GitHub contributions from complex 2D Fourier samples",
+  "repository": "github:MaiwulanjiangMaiming/GRI-contribution-graph",
+  "main": "packages/core/gri-core.js",
   "author": "rock",
   "license": "MIT",
   "keywords": [
@@ -18,8 +19,9 @@
   "scripts": {
     "dev": "npx serve .",
     "build": "node build.js",
-    "lint": "npx prettier --check '**/*.{js,ts,html,css,json,md,yml}'",
-    "format": "npx prettier --write '**/*.{js,ts,html,css,json,md,yml}'"
+    "test": "node --test",
+    "lint": "prettier --check '**/*.{js,ts,html,css,json,md,yml}'",
+    "format": "prettier --write '**/*.{js,ts,html,css,json,md,yml}'"
   },
   "devDependencies": {
     "prettier": "^3.0.0"

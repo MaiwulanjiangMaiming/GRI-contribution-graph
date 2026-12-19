@@ -1,179 +1,77 @@
-/**
- * GitHub Resonance Imaging (GRI) Core Engine
- * An MRI scan visualization of contribution graphs
- */
-
-const GRI = (function () {
-  const WEEKS = 52;
-  const DAYS = 7;
-
-  // Letter bitmaps for "GRI"
-  const GLYPHS = {
-    G: ['01110', '10001', '10000', '10011', '10001', '10001', '01110'],
-    R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
-    I: ['11111', '00100', '00100', '00100', '00100', '00100', '11111'],
-  };
-
-  // Seeded PRNG (Mulberry32)
-  function mulberry32(a) {
-    return function () {
-      a |= 0;
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  // Color palettes
-  const PALETTES = {
-    dark: {
-      accent: '#45e0d8',
-      dim: '#5d7686',
-      sig: ['#122a1e', '#1f5c3a', '#2f9c5b', '#46d07e', '#86f2b0'],
-      unacq: '#0d141b',
-      bg: '#080c11',
-      panelBg: '#0f1620',
-      border: '#1e2b38',
-      text: '#cfeae4',
-      textSecondary: '#9fc4bd',
-    },
-    light: {
-      accent: '#0891b2',
-      dim: '#94a3b8',
-      sig: ['#e2e8f0', '#99f6e4', '#5eead4', '#2dd4bf', '#14b8a6'],
-      unacq: '#f1f5f9',
-      bg: '#ffffff',
-      panelBg: '#f8fafc',
-      border: '#e2e8f0',
-      text: '#1e293b',
-      textSecondary: '#64748b',
-    },
-  };
+// Legacy bare-canvas API. Load gri-core.js first when using classic scripts.
+(function () {
+  'use strict';
+  const node = typeof module !== 'undefined' && module.exports;
+  const core = node ? require('./gri-core') : globalThis.GRI;
+  if (!core?.mri) throw new Error('Load gri-core.js before gri.js.');
+  const { CONFIG, THEMES, calendar, mri } = core;
+  const { WEEKS, DAYS } = CONFIG;
 
   class GRIScanner {
     constructor(options = {}) {
-      this.theme = options.theme || 'dark';
-      this.seed = options.seed || 20260531;
-      this.speed = options.speed || 1;
-      this.onFrame = options.onFrame || null;
-      this.onComplete = options.onComplete || null;
+      this.theme = options.theme === 'light' ? 'light' : 'dark';
+      this.colors = THEMES[this.theme];
+      this.seed = options.seed ?? 20260531;
+      this.speed = Number(options.speed) > 0 ? Number(options.speed) : 1;
+      this.SCAN = CONFIG.SCAN_DURATION / this.speed;
+      this.RECON = 0; // Every line now includes its own inverse transform.
+      this.DONE = CONFIG.DONE_DURATION / this.speed;
+      this.CYCLE = this.SCAN + this.DONE;
+      this.onFrame = options.onFrame;
+      this.onComplete = options.onComplete;
 
-      this.colors = PALETTES[this.theme];
-      this.rnd = mulberry32(this.seed);
-      this.data = [];
-      this.kmag = [];
-      this.total = 0;
-      this.running = true;
-      this.acc = 0;
-      this.lastTs = null;
-
-      this.SCAN = 6000 / this.speed;
-      this.RECON = 900 / this.speed;
-      this.DONE = 2400 / this.speed;
-      this.CYCLE = this.SCAN + this.RECON + this.DONE;
-
-      // Support external data injection
-      if (options.gridData && options.kmagData) {
-        this._initWithRealData(options.gridData, options.kmagData);
-      } else {
-        this._initData();
-      }
-    }
-
-    _initWithRealData(grid, kmag) {
-      this.data = grid;
-      this.kmag = kmag;
-      this.total = 0;
-      for (let a = 0; a < this.data.length; a++) {
-        for (let b = 0; b < this.data[a].length; b++) {
-          this.total += this.data[a][b];
-        }
-      }
-    }
-
-    _initData() {
-      this.data = [];
-      this.kmag = [];
-      this.rnd = mulberry32(this.seed);
-
-      for (let w = 0; w < WEEKS; w++) {
-        this.data[w] = [];
-        this.kmag[w] = [];
-        for (let d = 0; d < DAYS; d++) {
-          const r = this.rnd();
-          const lv = r > 0.82 ? 2 : r > 0.55 ? 1 : 0;
-          this.data[w][d] = lv;
-
-          const sw = 6.0;
-          const sd = 2.0;
-          this.kmag[w][d] =
-            Math.exp(-Math.pow(w - 25.5, 2) / (2 * sw * sw)) *
-            Math.exp(-Math.pow(d - 3, 2) / (2 * sd * sd)) *
-            (0.85 + 0.3 * this.rnd());
-        }
-      }
-
-      // Embed "GRI" letters
-      const letters = ['G', 'R', 'I'];
-      let sx = 17;
-      for (let li = 0; li < 3; li++) {
-        const g = GLYPHS[letters[li]];
-        for (let cy = 0; cy < 7; cy++) {
-          const row = g[cy];
-          for (let cx = 0; cx < 5; cx++) {
-            if (row[cx] === '1') {
-              const ww = sx + cx;
-              if (ww < WEEKS) this.data[ww][cy] = this.rnd() > 0.35 ? 4 : 3;
-            }
-          }
-        }
-        sx += 6;
-      }
-
-      this.total = 0;
-      for (let a = 0; a < WEEKS; a++) {
-        for (let b = 0; b < DAYS; b++) {
-          this.total += this.data[a][b];
-        }
-      }
+      // The old kmagData field held display intensities, not complex samples.
+      const grid = options.gridData ?? options.grid;
+      const source = options.counts ?? grid;
+      const data = source
+        ? calendar.fromCounts({
+            counts: source,
+            dates: options.dates,
+            grid,
+            start: options.start ?? (options.dates ? undefined : '2023-01-01'),
+            end: options.end,
+          })
+        : calendar.sample(this.seed);
+      this.data = data.grid;
+      this.dates = data.dates;
+      this.scan = mri.createScan(data.counts, options.order);
+      this.weeks = this.scan.width;
+      this.total = this.scan.total;
+      this.kmag = Array.from({ length: this.weeks }, (_, w) =>
+        Array.from(this.scan.kMagnitude.subarray(w * DAYS, (w + 1) * DAYS))
+      );
+      this.reset();
     }
 
     getState() {
-      const e = this.acc % this.CYCLE;
-      let frac, mode;
-      if (e < this.SCAN) {
-        frac = e / this.SCAN;
-        mode = 'ACQ';
-      } else if (e < this.SCAN + this.RECON) {
-        frac = 1;
-        mode = 'REC';
-      } else {
-        frac = 1;
-        mode = 'DONE';
-      }
-      const pe = mode === 'ACQ' ? Math.min(WEEKS, Math.ceil(frac * WEEKS)) : WEEKS;
-      return { frac, mode, pe, progress: e / this.CYCLE };
+      const elapsed = this.acc % this.CYCLE;
+      const frac = Math.min(1, elapsed / this.SCAN);
+      const pe = Math.floor(frac * this.weeks + 1e-9);
+      return {
+        frac,
+        pe,
+        mode: pe === this.weeks ? 'DONE' : 'ACQ',
+        progress: elapsed / this.CYCLE,
+        frame: this.scan.frame(pe),
+      };
     }
 
     tick(timestamp) {
-      if (this.lastTs === null) this.lastTs = timestamp;
-      if (this.running) {
-        this.acc += timestamp - this.lastTs;
-      }
+      const previous = this.acc;
+      if (this.running && this.lastTs !== null) this.acc += timestamp - this.lastTs;
       this.lastTs = timestamp;
-
       const state = this.getState();
-      if (this.onFrame) this.onFrame(state);
-
-      if (state.mode === 'DONE' && this.onComplete) {
-        this.onComplete();
-      }
-
+      this.onFrame?.(state);
+      if (
+        Math.floor((this.acc - this.SCAN) / this.CYCLE) >
+        Math.floor((previous - this.SCAN) / this.CYCLE)
+      )
+        this.onComplete?.();
       return state;
     }
 
     play() {
+      if (!this.running) this.lastTs = null;
       this.running = true;
     }
 
@@ -182,7 +80,8 @@ const GRI = (function () {
     }
 
     toggle() {
-      this.running = !this.running;
+      if (this.running) this.pause();
+      else this.play();
       return this.running;
     }
 
@@ -195,228 +94,119 @@ const GRI = (function () {
     getGridData() {
       return this.data;
     }
-
     getKSpaceData() {
       return this.kmag;
     }
-
     getTotalSignal() {
       return this.total;
     }
   }
 
-  // Canvas renderer
+  function setup(canvas, width, height) {
+    if (!canvas) return null;
+    const ratio = globalThis.devicePixelRatio || 1;
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    Object.assign(canvas.style, { width: width + 'px', maxWidth: '100%', height: 'auto' });
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return ctx;
+  }
+
   class GRIRenderer {
     constructor(scanner, canvases) {
       this.scanner = scanner;
       this.colors = scanner.colors;
-
-      this.MW = 596;
-      this.MH = 93;
-      this.LP = 24;
-      this.TP = 16;
-      this.P = 11;
-      this.CELL = 9;
-
-      this.KW = 168;
-      this.KH = 96;
-
-      this.EW = 196;
-      this.EH = 96;
-
-      this.months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      this.mPos = [0, 4, 9, 13, 17, 22, 26, 30, 35, 39, 44, 48];
-      this.dayLab = { 1: 'Mon', 3: 'Wed', 5: 'Fri' };
-
-      this.mx = this._setupCanvas(canvases.main, this.MW, this.MH);
-      this.kx = this._setupCanvas(canvases.kspace, this.KW, this.KH);
-      this.ex = this._setupCanvas(canvases.echo, this.EW, this.EH);
+      this.labels = calendar.monthLabels(scanner.dates);
+      this.MW = 24 + scanner.weeks * CONFIG.P;
+      this.mx = setup(canvases.main, this.MW, CONFIG.MH);
+      this.kx = setup(canvases.kspace, CONFIG.KW, CONFIG.KH);
+      this.ex = setup(canvases.echo, CONFIG.EW, CONFIG.EH);
     }
 
-    _setupCanvas(cv, w, h) {
-      const rr = window.devicePixelRatio || 1;
-      cv.width = w * rr;
-      cv.height = h * rr;
-      cv.style.width = w + 'px';
-      cv.style.height = h + 'px';
-      const ctx = cv.getContext('2d');
-      ctx.setTransform(rr, 0, 0, rr, 0, 0);
-      return ctx;
-    }
-
-    _roundRect(c, x, y, w, h, r) {
-      c.beginPath();
-      c.moveTo(x + r, y);
-      c.arcTo(x + w, y, x + w, y + h, r);
-      c.arcTo(x + w, y + h, x, y + h, r);
-      c.arcTo(x, y + h, x, y, r);
-      c.arcTo(x, y, x + w, y, r);
-      c.closePath();
+    frame(frac) {
+      return this.scanner.scan.frame(
+        Math.floor(Math.max(0, Math.min(1, frac)) * this.scanner.weeks + 1e-9)
+      );
     }
 
     drawMain(frac) {
       const c = this.mx;
-      const C = this.colors;
-      const acq = frac * WEEKS;
-
-      c.clearRect(0, 0, this.MW, this.MH);
-
+      if (!c) return;
+      const { scan, dates } = this.scanner;
+      const frame = this.frame(frac);
+      c.clearRect(0, 0, this.MW, CONFIG.MH);
       c.font = '10px ui-monospace,monospace';
-      c.textBaseline = 'alphabetic';
-      c.fillStyle = C.dim;
-      for (let i = 0; i < 12; i++) {
-        c.fillText(this.months[i], this.LP + this.mPos[i] * this.P, 11);
-      }
-
-      c.textBaseline = 'middle';
-      for (const k in this.dayLab) {
-        c.fillText(this.dayLab[k], 0, this.TP + (+k) * this.P + this.CELL / 2);
-      }
-
-      const data = this.scanner.getGridData();
-      for (let w = 0; w < WEEKS; w++) {
+      c.fillStyle = this.colors.dim;
+      for (const { week, label } of this.labels)
+        c.fillText(label, Math.min(24 + week * CONFIG.P, this.MW - 19), 11);
+      ['Mon', 'Wed', 'Fri'].forEach((label, i) =>
+        c.fillText(label, 0, 24 + (1 + 2 * i) * CONFIG.P)
+      );
+      for (let w = 0; w < scan.width; w++) {
         for (let d = 0; d < DAYS; d++) {
-          const X = this.LP + w * this.P;
-          const Y = this.TP + d * this.P;
-          c.fillStyle = acq >= w + 1 ? C.sig[data[w][d]] : C.unacq;
-          this._roundRect(c, X, Y, this.CELL, this.CELL, 2);
-          c.fill();
+          if (!dates[w][d]) continue;
+          c.fillStyle = mri.pixelColor(scan, frame, w, d, this.colors);
+          c.fillRect(24 + w * CONFIG.P, 16 + d * CONFIG.P, CONFIG.HTML_CELL, CONFIG.HTML_CELL);
         }
-      }
-
-      if (frac > 0 && frac < 1) {
-        const sxp = this.LP + acq * this.P;
-        c.save();
-        c.strokeStyle = C.accent;
-        c.lineWidth = 1.5;
-        c.shadowColor = C.accent + '59';
-        c.shadowBlur = 6;
-        c.beginPath();
-        c.moveTo(sxp, this.TP - 3);
-        c.lineTo(sxp, this.TP + DAYS * this.P - 2);
-        c.stroke();
-        c.restore();
       }
     }
 
     drawKSpace(frac) {
       const c = this.kx;
-      const C = this.colors;
-      const acq = frac * WEEKS;
-      const gx = 8;
-      const gy = 20;
-      const gw = this.KW - 16;
-      const gh = this.KH - 32;
-      const cw = gw / WEEKS;
-      const ch = gh / DAYS;
-
-      c.clearRect(0, 0, this.KW, this.KH);
-
-      const kmag = this.scanner.getKSpaceData();
-      for (let w = 0; w < WEEKS; w++) {
-        const filled = acq >= w + 1;
+      if (!c) return;
+      const { scan } = this.scanner;
+      const frame = this.frame(frac);
+      const cw = (CONFIG.KW - 12) / scan.width,
+        ch = (CONFIG.KH - 12) / DAYS;
+      c.clearRect(0, 0, CONFIG.KW, CONFIG.KH);
+      for (let w = 0; w < scan.width; w++) {
         for (let d = 0; d < DAYS; d++) {
-          const v = filled ? kmag[w][d] : 0;
-          if (filled) {
-            const gg = Math.round(30 + v * 215);
-            const r = Math.round(v * 110);
-            const b = Math.round(170 + v * 70);
-            c.fillStyle = `rgb(${r},${gg},${b})`;
-          } else {
-            c.fillStyle = C.unacq;
-          }
-          c.fillRect(gx + w * cw, gy + d * ch, Math.max(cw - 0.3, 0.8), ch - 0.5);
+          c.fillStyle = frame.acquired[w]
+            ? mri.kColor(scan.kMagnitude[w * DAYS + d])
+            : this.colors.unacq;
+          c.fillRect(6 + w * cw, 6 + d * ch, cw, ch - 0.5);
         }
       }
-
-      c.fillStyle = C.dim;
-      c.font = '9px ui-monospace,monospace';
-      c.fillText('PE \u2192 (weeks)', 8, this.KH - 5);
     }
 
     drawEcho(frac) {
       const c = this.ex;
-      const C = this.colors;
-      const acq = frac * WEEKS;
-      const w = Math.min(WEEKS - 1, Math.floor(acq));
-      let A = 0;
-      const kmag = this.scanner.getKSpaceData();
-      for (let d = 0; d < DAYS; d++) A += kmag[w][d];
-      A = Math.min(1, A / 2.2);
-
-      c.clearRect(0, 0, this.EW, this.EH);
-
-      const x0 = 8;
-      const x1 = this.EW - 8;
-      const y0 = 22;
-      const y1 = this.EH - 14;
-      const cx = (x0 + x1) / 2;
-      const baseY = (y0 + y1) / 2 + 6;
-
-      c.strokeStyle = this.theme === 'dark' ? '#27414f' : '#cbd5e1';
-      c.setLineDash([3, 3]);
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(cx, y0);
-      c.lineTo(cx, y1);
-      c.stroke();
-      c.setLineDash([]);
-
-      c.fillStyle = C.dim;
-      c.font = '9px ui-monospace,monospace';
-      c.fillText('TE', cx + 3, y1);
-
-      const sig = 14;
-      const freq = 0.55;
-      const amp = (baseY - y0) * 0.92 * (0.14 + 0.86 * A);
-
-      c.strokeStyle = C.accent;
-      c.lineWidth = 1.4;
-      c.beginPath();
-      for (let x = x0; x <= x1; x++) {
-        const t = x - cx;
-        const env = Math.exp(-(t * t) / (2 * sig * sig));
-        const y = baseY - amp * env * Math.cos(t * freq);
-        if (x === x0) c.moveTo(x, y);
-        else c.lineTo(x, y);
+      if (!c) return;
+      const { EW, EH } = CONFIG;
+      const { lines } = this.frame(frac);
+      c.clearRect(0, 0, EW, EH);
+      if (!lines) return;
+      const { re, im } = mri.readout(this.scanner.scan, lines);
+      for (const [samples, color] of [
+        [re, this.colors.accent],
+        [im, this.scanner.theme === 'dark' ? '#f4ad6d' : '#b25417'],
+      ]) {
+        c.strokeStyle = color;
+        c.lineWidth = 1.5;
+        c.beginPath();
+        samples.forEach((value, d) => {
+          const x = 8 + (d * (EW - 16)) / (DAYS - 1),
+            y = EH / 2 - value * (EH / 2 - 8);
+          if (d === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        });
+        c.stroke();
       }
-      c.stroke();
     }
 
-    drawRecon(progress) {
-      const c = this.mx;
-      const C = this.colors;
-      const xp = this.LP + progress * WEEKS * this.P;
-
-      c.save();
-      c.fillStyle = C.accent + '14';
-      c.fillRect(this.LP, this.TP - 2, Math.max(0, xp - this.LP), DAYS * this.P);
-      c.strokeStyle = C.accent + '99';
-      c.lineWidth = 2;
-      c.shadowColor = C.accent + '33';
-      c.shadowBlur = 8;
-      c.beginPath();
-      c.moveTo(xp, this.TP - 3);
-      c.lineTo(xp, this.TP + DAYS * this.P - 2);
-      c.stroke();
-      c.restore();
+    drawRecon(frac) {
+      this.drawMain(frac);
     }
 
-    render(state) {
-      this.drawMain(state.frac);
-      if (state.mode === 'REC') {
-        const p = (this.scanner.acc - this.scanner.SCAN) / this.scanner.RECON;
-        this.drawRecon(p);
-      }
-      this.drawKSpace(state.frac);
-      this.drawEcho(state.frac);
+    render({ frac }) {
+      this.drawMain(frac);
+      this.drawKSpace(frac);
+      this.drawEcho(frac);
     }
   }
 
-  return { GRIScanner, GRIRenderer, PALETTES, WEEKS, DAYS };
+  const legacy = { GRIScanner, GRIRenderer, PALETTES: THEMES, WEEKS, DAYS };
+  if (node) module.exports = legacy;
+  else Object.assign(core, legacy);
 })();
-
-// Export for module environments
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = GRI;
-}

@@ -13,10 +13,14 @@ inputs:
   outputs:
     description: |
       List of output files to generate, one per line.
-      Supported formats: svg, png, html
+      Supported formats: animated SVG, standalone HTML and static PNG.
+      PNG requires rsvg-convert or macOS sips. On GitHub-hosted Ubuntu
+      runners the action installs librsvg2-bin when needed.
       Supported query options:
         - theme: dark | light (default: dark)
-        - speed: slow | normal | fast (animation speed)
+        - speed: slow | normal | fast (SVG and HTML)
+        - order: centric | linear (k-space acquisition order, default: centric)
+        - watermark: 0 | 1 (visual overlay only, disabled by default)
     required: false
     default: |
       dist/gri-dark.svg?theme=dark
@@ -25,16 +29,22 @@ inputs:
 runs:
   using: 'composite'
   steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
-
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
 
+    - name: Install PNG renderer
+      if: runner.os == 'Linux' && runner.environment == 'github-hosted' && contains(inputs.outputs, '.png')
+      shell: bash
+      run: |
+        if ! command -v rsvg-convert >/dev/null; then
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+        fi
+
     - name: Generate GRI visualization
-      run: node ${{ github.action_path }}/packages/action/index.js
+      run: node "$GITHUB_ACTION_PATH/packages/action/index.js"
       env:
         GITHUB_USER_NAME: ${{ inputs.github_user_name }}
         GITHUB_TOKEN: ${{ github.token }}

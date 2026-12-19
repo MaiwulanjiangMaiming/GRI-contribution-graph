@@ -28,24 +28,30 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Generate GRI Output
+      - name: Install PNG renderer for tests
+        run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
+
+      - name: Test and build
         run: |
-          mkdir -p output
-          node packages/action/index.js
+          npm test
+          npm run build
+
+      - name: Generate GRI Output
+        run: node packages/action/index.js
         env:
           GITHUB_USER_NAME: ${{ github.repository_owner }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OUTPUTS: |
-            output/gri-dark.svg?theme=dark
-            output/gri-light.svg?theme=light
+            gri-output/gri-dark.svg?theme=dark
+            gri-output/gri-light.svg?theme=light
 
       - name: Copy gri-core.js to output
-        run: cp packages/core/gri-core.js output/gri-core.js
+        run: cp packages/core/gri-core.js gri-output/gri-core.js
 
       - name: Push to output branch
         uses: crazy-max/ghaction-github-pages@v4
         with:
           target_branch: output
-          build_dir: output
+          build_dir: gri-output
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
