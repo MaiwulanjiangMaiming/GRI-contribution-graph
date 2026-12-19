@@ -1,4 +1,4 @@
-# GitHub Resonance Imaging (GRI 2.0)
+# GitHub Resonance Imaging (GRI)
 
 [![Generate GRI](https://img.shields.io/github/actions/workflow/status/MaiwulanjiangMaiming/GRI-contribution-graph/main.yml?label=demo&style=flat-square)](https://github.com/MaiwulanjiangMaiming/GRI-contribution-graph/actions)
 
@@ -12,7 +12,7 @@ Open [index.html](index.html) locally and drag the slider to **52 / 52**. In **F
   <img alt="GitHub contribution reconstruction with k-space and complex readout" src="https://raw.githubusercontent.com/MaiwulanjiangMaiming/GRI-contribution-graph/output/gri-dark.svg" />
 </picture>
 
-[How the scan works](#how-the-scan-works) · [Hosted demo](https://maiwulanjiangmaiming.github.io/pages/gri-demo.html) · [Profile setup](#use-in-your-own-readme) · [Web embed](#web-embed) · [Local development](#local-development)
+[How the scan works](#how-the-scan-works) · [Hosted demo](https://maiwulanjiangmaiming.github.io/GRI-contribution-graph/) · [Profile setup](#use-in-your-own-readme) · [Web embed](#web-embed) · [Local development](#local-development)
 
 | Output | Best for                     | What you get                                                                                                           |
 | ------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

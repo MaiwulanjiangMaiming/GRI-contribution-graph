@@ -223,7 +223,7 @@ function generateSVG(
     <circle cx="12" cy="12" r="10"/>
     <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>
   </g>
-  ${text(56, 37, `GitHub Resonance Imaging <tspan fill="${C.accent}" font-weight="600">(GRI 2.0)</tspan>`, C.text, 14)}
+  ${text(56, 37, `GitHub Resonance Imaging <tspan fill="${C.accent}" font-weight="600">(GRI)</tspan>`, C.text, 14)}
   ${panel(492, 22, 124, 22, 11, C.panelBg)}
   <circle cx="505" cy="33" r="3" fill="${C.accent}"/>
   ${visible(0, weeks, text(514, 37, 'ACQUIRING', C.accent, 11))}
