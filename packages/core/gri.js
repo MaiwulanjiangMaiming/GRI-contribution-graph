@@ -34,7 +34,7 @@
         : calendar.sample(this.seed);
       this.data = data.grid;
       this.dates = data.dates;
-      this.scan = mri.createScan(data.counts, options.order);
+      this.scan = mri.createScan(data.counts, options.order, options.protocol);
       this.weeks = this.scan.width;
       this.total = this.scan.total;
       this.kmag = Array.from({ length: this.weeks }, (_, w) =>

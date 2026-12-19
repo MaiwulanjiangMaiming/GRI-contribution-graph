@@ -479,9 +479,189 @@
     return out;
   }
 
+  // Rotating-frame Bloch model. Time is in ms, frequency in Hz, angles in degrees.
+  // Ideal instantaneous pulses rotate around axes in the transverse plane.
+  const presets = {
+    ideal: { label: 'Ideal FFT' },
+    se: { label: 'Spin echo', tr: 650, te: 16, flip: 90, etl: 1 },
+    gre: { label: 'Spoiled GRE', tr: 40, te: 6, flip: 22, etl: 1 },
+    fse: { label: 'Fast spin echo', tr: 1800, te: 22, flip: 90, etl: 4 },
+  };
+  const parameters = ['tr', 'te', 'flip', 'etl', 't1', 't2', 't2prime'];
+  const orders = { centric: 'Centric', linear: 'Linear', interleaved: 'Interleaved' };
+
+  function protocol(input = {}) {
+    const sequence = input.sequence ?? 'ideal';
+    if (typeof sequence !== 'string' || !Object.hasOwn(presets, sequence))
+      throw new RangeError('Use ideal, se, gre or fse as the sequence.');
+    const map = input.map ?? 'uniform';
+    if (!['uniform', 'activity'].includes(map))
+      throw new RangeError('Use uniform or activity relaxation.');
+    const p = { sequence, map, t1: 900, t2: 90, t2prime: 60, ...presets.se, ...presets[sequence] };
+    for (const key of parameters) {
+      if (input[key] !== undefined) p[key] = input[key];
+      if (!Number.isFinite(p[key])) throw new RangeError(key + ' must be finite.');
+    }
+    for (const key of ['tr', 'te', 't1', 't2', 't2prime'])
+      if (p[key] <= 0) throw new RangeError(key.toUpperCase() + ' must be positive.');
+    if (p.flip < 0 || p.flip > 180) throw new RangeError('Use a flip angle from 0° to 180°.');
+    if (!Number.isInteger(p.etl) || p.etl < 1 || p.etl > 32 || (sequence !== 'fse' && p.etl !== 1))
+      throw new RangeError('Use 1–32 echoes for FSE and one echo otherwise.');
+    if (p.tr <= p.te * p.etl)
+      throw new RangeError(`TR must exceed the last echo (${+(p.te * p.etl).toFixed(4)} ms).`);
+    return p;
+  }
+
+  function rotateRF([x, y, z], angle, phase = 0) {
+    if (![x, y, z, angle, phase].every(Number.isFinite)) throw new RangeError('Invalid RF input.');
+    const rad = Math.PI / 180;
+    const snap = (v) => (Math.abs(v) < 1e-15 ? 0 : v);
+    const a = snap(Math.cos(phase * rad)),
+      b = snap(Math.sin(phase * rad));
+    const c = snap(Math.cos(angle * rad)),
+      s = snap(Math.sin(angle * rad));
+    const dot = (a * x + b * y) * (1 - c);
+    return [x * c + b * z * s + a * dot, y * c - a * z * s + b * dot, z * c + (a * y - b * x) * s];
+  }
+
+  function relax([x, y, z], ms, t1, t2, m0 = 1, hz = 0) {
+    if (![x, y, z, ms, t1, t2, m0, hz].every(Number.isFinite) || ms < 0 || t1 <= 0 || t2 <= 0)
+      throw new RangeError('Invalid free precession interval or relaxation time.');
+    const phase = (2 * Math.PI * hz * ms) / 1000;
+    const c = Math.cos(phase),
+      s = Math.sin(phase);
+    const e2 = Math.exp(-ms / t2);
+    return [(x * c - y * s) * e2, (x * s + y * c) * e2, z + (m0 - z) * -Math.expm1(-ms / t1)];
+  }
+
+  // One periodic shot, with perfect spoiling at TR. The transverse ensemble
+  // is symmetric about resonance. Static Lorentzian dephasing follows the
+  // signed time since rephasing, whereas irreversible T2 decay always continues.
+  function simulateShot(input) {
+    const p = protocol(input);
+    if (p.sequence === 'ideal') return null;
+    const { t1, t2, t2prime, flip, te, tr, etl } = p;
+    const pulses = [{ time: 0, angle: flip, phase: 90 }];
+    if (p.sequence !== 'gre') {
+      for (let i = 0; i < etl; i++) pulses.push({ time: (i + 0.5) * te, angle: 180, phase: 0 });
+    }
+    // With Mxy spoiled before excitation, Mz(next) = a * Mz(now) + b.
+    // Solve the fixed point directly, including inversion of recovering Mz
+    // by every refocusing pulse. No dependence on the number of "warmups".
+    let m = [0, 0, 0],
+      time = 0;
+    for (const pulse of pulses) {
+      m = rotateRF(relax(m, pulse.time - time, t1, t2), pulse.angle, pulse.phase);
+      time = pulse.time;
+    }
+    const b = relax(m, tr - time, t1, t2)[2];
+    const slope = rotateRF([0, 0, 1], flip, 90)[2] * (-1) ** (pulses.length - 1);
+    const startZ = b / (1 - slope + slope * -Math.expm1(-tr / t1));
+    m = [0, 0, startZ];
+    time = 0;
+    let delay = 0;
+    const trace = [],
+      echoes = [];
+    function sample(dt) {
+      const [mx, my, mz] = relax(m, dt, t1, t2);
+      const reversible = Math.exp(-Math.abs(delay + dt) / t2prime);
+      const point = { time: time + dt, mx: mx * reversible, my: my * reversible, mz };
+      trace.push(point);
+      return point;
+    }
+    function advance(until, steps) {
+      const dt = until - time;
+      for (let j = 1; j < steps; j++) sample((dt * j) / steps);
+      const end = sample(dt);
+      m = relax(m, dt, t1, t2);
+      delay += dt;
+      time = until;
+      return end;
+    }
+    sample(0);
+    m = rotateRF(m, flip, 90);
+    sample(0);
+    for (let i = 0; i < etl; i++) {
+      const pulse = pulses[i + 1];
+      if (pulse) {
+        advance(pulse.time, 16);
+        m = rotateRF(m, pulse.angle, pulse.phase);
+        delay = -delay;
+        sample(0);
+      }
+      echoes.push(advance((i + 1) * te, 20));
+    }
+    advance(tr, 96);
+    trace.push({ time: tr, mx: 0, my: 0, mz: m[2] });
+    return { startZ, pulses, echoes, trace, t2star: 1 / (1 / t2 + 1 / t2prime) };
+  }
+
+  // Optional synthetic material classes. Counts define equilibrium magnetization
+  // and are never overwritten by relaxation weighting.
+  function material(count, map) {
+    if (map === 'uniform') return 1;
+    return count < 2 ? 0 : count < 5 ? 1 : 2;
+  }
+
+  function encode(source, fft, sequence, p) {
+    const { width, height } = source;
+    if (p.sequence === 'ideal')
+      return {
+        spectrum: shiftPlane(fft(readPlane(source))),
+        target: source,
+        shot: null,
+        shots: 0,
+        durationMs: 0,
+        effectiveTE: null,
+      };
+    const shot = simulateShot(p);
+    const tissue = (a, b) => simulateShot({ ...p, t1: p.t1 * a, t2: p.t2 * b });
+    const materials =
+      p.map === 'uniform' ? [shot, shot, shot] : [tissue(0.65, 0.55), shot, tissue(1.45, 1.8)];
+    const spectrum = complexPlane(width, height);
+    let target;
+    // Each echo has its own spatial contrast. Only its assigned Fourier
+    // columns enter the acquired dataset, including a final short shot.
+    for (let e = 0; e < Math.min(width, p.etl); e++) {
+      const weighted = complexPlane(width, height);
+      for (let i = 0; i < source.re.length; i++) {
+        const x = source.re[i],
+          y = source.im[i];
+        const { mx, my } = materials[material(Math.hypot(x, y), p.map)].echoes[e];
+        weighted.re[i] = x * mx - y * my;
+        weighted.im[i] = x * my + y * mx;
+      }
+      if (p.etl === 1) target = readPlane(weighted);
+      const k = shiftPlane(fft(weighted));
+      for (let i = e; i < width; i += p.etl) {
+        const offset = sequence[i] * height;
+        spectrum.re.set(k.re.subarray(offset, offset + height), offset);
+        spectrum.im.set(k.im.subarray(offset, offset + height), offset);
+      }
+    }
+    // FSE may mix different echo contrasts. Its fully sampled image is the
+    // reference for undersampling error, distinct from the unweighted counts.
+    target ??= fft(shiftPlane(spectrum, true), true);
+    const shots = Math.ceil(width / p.etl);
+    const center = sequence.indexOf(Math.floor(width / 2));
+    return {
+      spectrum,
+      target,
+      shot,
+      shots,
+      durationMs: shots * p.tr,
+      effectiveTE: shot.echoes[center % p.etl].time,
+    };
+  }
+
   function lineOrder(width, order) {
     if (order === 'linear') return Array.from({ length: width }, (_, i) => i);
-    if (order !== 'centric') throw new RangeError('Use centric or linear acquisition.');
+    if (order === 'interleaved') {
+      const n = Math.ceil(width / 2);
+      return Array.from({ length: width }, (_, i) => (i < n ? 2 * i : 2 * (i - n) + 1));
+    }
+    if (order !== 'centric')
+      throw new RangeError('Use centric, linear or interleaved acquisition.');
     const center = Math.floor(width / 2);
     const lines = [center];
     for (let delta = 1; lines.length < width; delta++) {
@@ -491,12 +671,14 @@
     return lines;
   }
 
-  function createScan(counts, order = 'centric') {
+  function createScan(counts, order = 'centric', settings = {}) {
+    const p = protocol(settings);
     const source = readPlane(counts);
     const { width, height } = source;
     const sequence = lineOrder(width, order);
     const fft = plan2d(width, height);
-    const spectrum = shiftPlane(fft(readPlane(source)));
+    const encoding = encode(source, fft, sequence, p);
+    const { spectrum, target, shot } = encoding;
     const kMagnitude = new Float64Array(width * height);
     const lineEnergy = new Float64Array(width);
     let peak = 0;
@@ -536,10 +718,12 @@
       let squaredError = 0;
       for (let i = 0; i < magnitude.length; i++) {
         magnitude[i] = Math.hypot(image.re[i], image.im[i]);
-        squaredError += (image.re[i] - source.re[i]) ** 2 + (image.im[i] - source.im[i]) ** 2;
+        squaredError += (image.re[i] - target.re[i]) ** 2 + (image.im[i] - target.im[i]) ** 2;
       }
       const result = {
         lines,
+        shotNumber: shot ? Math.ceil(lines / p.etl) : 0,
+        echoNumber: shot && lines ? 1 + ((lines - 1) % p.etl) : 0,
         acquired,
         kSpace,
         image,
@@ -550,7 +734,18 @@
       cache.set(lines, result);
       return result;
     }
-    return { width, height, order: sequence, spectrum, kMagnitude, total, peak, peakK, frame };
+    return {
+      width,
+      height,
+      order: sequence,
+      protocol: p,
+      ...encoding,
+      kMagnitude,
+      total,
+      peak,
+      peakK,
+      frame,
+    };
   }
 
   // Use one gain for both components of the most recently read line. Never
@@ -607,7 +802,12 @@
     ifft2d: (input) => transform2d(input, true),
     fftshift: (input) => shiftPlane(readPlane(input)),
     ifftshift: (input) => shiftPlane(readPlane(input), true),
+    protocol,
+    simulateShot,
+    rotateRF,
+    relax,
     createScan,
+    orders: Object.freeze(orders),
     readout,
     kColor: (v) => spectralColors[Math.round(128 * Math.min(1, Math.max(0, v)))],
     pixelColor(scan, frame, x, y, colors) {
@@ -633,7 +833,7 @@
   // reconstruction. Compress identical consecutive colors in the SVG timeline.
   function generateSVG(input, theme = 'dark', username = 'user', options = {}) {
     const data = normalize(input);
-    const scan = mri.createScan(data.counts, options.order ?? 'centric');
+    const scan = mri.createScan(data.counts, options.order ?? 'centric', options.protocol);
     const { CELL, GAP, PAD, LP, TP, DAYS } = CONFIG;
     const colors = THEMES[themeName(theme)];
     const weeks = scan.width;
