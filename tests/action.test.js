@@ -163,6 +163,8 @@ test('standalone HTML passes its own speed, theme and data to the embedded rende
       username,
       watermark: true,
     });
+    assert.equal((html.match(/data:font\/woff2;base64,/g) || []).length, 3);
+    assert.match(html, /SIL OPEN FONT LICENSE/i);
     assert.doesNotMatch(html, /<script\b[^>]*\bsrc=/);
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     assert.equal(scripts.length, 2);

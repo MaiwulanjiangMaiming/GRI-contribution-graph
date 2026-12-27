@@ -67,17 +67,25 @@
     theme = 'dark',
     order = 'centric',
     protocol,
-    data = 'fake',
+    data = 'phantom',
     username,
   } = {}) {
     const sample = data === 'fake';
-    const calendar = sample ? GRI.calendar.sample() : data === 'snapshot' ? snapshot : data;
+    const phantom = data === 'phantom';
+    const calendar = phantom
+      ? GRI.calendar.phantom()
+      : sample
+        ? GRI.calendar.sample()
+        : data === 'snapshot'
+          ? snapshot
+          : data;
     return GRI.init({
       container,
       theme,
       order,
       protocol,
-      username: username || (sample ? 'Sample' : 'Snapshot'),
+      phantom,
+      username: username || (phantom ? 'GRI' : sample ? 'Sample' : 'Snapshot'),
       data: calendar.dates ? calendar : GRI.calendar.fromCounts(calendar),
       watermark: sample,
     });
@@ -99,7 +107,9 @@
     const code = document.getElementById('embed-code');
     const copy = document.getElementById('copy');
     const feedback = document.getElementById('copy-status');
+    let timeout;
     function update() {
+      copy.classList.toggle('done', false);
       const user = username.value.trim();
       const ref = branch.value.trim();
       const validRef = /^[\w.-]+(?:\/[\w.-]+)*$/.test(ref) && !ref.includes('..');
@@ -116,6 +126,12 @@
       try {
         await navigator.clipboard.writeText(code.textContent);
         feedback.textContent = 'Copied to clipboard.';
+        copy.classList.toggle('done', true);
+        global.clearTimeout?.(timeout);
+        timeout = global.setTimeout?.(() => {
+          copy.classList.toggle('done', false);
+          if (feedback.textContent === 'Copied to clipboard.') feedback.textContent = '';
+        }, 1800);
       } catch {
         feedback.textContent = 'Select the snippet below and copy it manually.';
       }
@@ -131,29 +147,64 @@
     const button = document.getElementById('load');
     const status = document.getElementById('status-msg');
     const source = document.getElementById('data-source');
-    let theme = preference.matches ? 'light' : 'dark';
-    let scanner;
-    function setTheme(next) {
-      theme = next;
+    let mode = 'auto';
+    try {
+      mode = global.localStorage?.getItem('gri-appearance') || mode;
+    } catch {}
+    if (!['light', 'dark', 'auto'].includes(mode)) mode = 'auto';
+    let scanner, theme, layer;
+    function setTheme(next, animate = false) {
+      mode = next;
+      const color = mode === 'auto' ? (preference.matches ? 'light' : 'dark') : mode;
+      if (
+        animate &&
+        theme !== color &&
+        document.createElement &&
+        !global.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        global.parent === global
+      ) {
+        layer?.remove();
+        layer = document.createElement('div');
+        const box = document.querySelector('[data-theme="light"]').getBoundingClientRect();
+        layer.style.setProperty('--tx', box.left + box.width / 2 + 'px');
+        layer.style.setProperty('--ty', box.top + box.height / 2 + 'px');
+        layer.className = 'theme-atmosphere ' + (color === 'dark' ? 'night' : 'sun');
+        layer.addEventListener('animationend', (event) => event.target.remove(), { once: true });
+        document.body.append(layer);
+      }
+      theme = color;
       document.documentElement.style.colorScheme = theme;
       document.documentElement.classList.toggle('light', theme === 'light');
-      for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.theme === theme));
+      for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.theme === mode));
       scanner?.setTheme(theme);
     }
-
-    setTheme(theme);
-    scanner = await init({ theme, data: 'snapshot', protocol: { sequence: 'fse' } });
-    function followSystem(event) {
-      setTheme(event.matches ? 'light' : 'dark');
-    }
-    preference.addEventListener('change', followSystem);
-    for (const tab of tabs) {
+    setTheme(mode);
+    scanner = await init({ theme, data: 'phantom', protocol: { sequence: 'fse' } });
+    preference.addEventListener('change', (e) => {
+      if (mode === 'auto') {
+        theme = e.matches ? 'light' : 'dark';
+        document.documentElement.style.colorScheme = theme;
+        document.documentElement.classList.toggle('light', theme === 'light');
+        scanner.setTheme(theme);
+      }
+    });
+    for (const tab of tabs)
       tab.addEventListener('click', () => {
-        preference.removeEventListener('change', followSystem);
-        setTheme(tab.dataset.theme);
+        setTheme(tab.dataset.theme, true);
+        if (global.parent === global)
+          try {
+            global.localStorage?.setItem('gri-appearance', mode);
+          } catch {}
       });
+    const choose = document.getElementById('choose');
+    const sourceForm = document.getElementById('source-form');
+    function toggleForm(open) {
+      sourceForm.hidden = !open;
+      choose.setAttribute('aria-expanded', String(open));
+      if (open) username.focus();
     }
-
+    choose.addEventListener('click', () => toggleForm(sourceForm.hidden));
+    document.getElementById('open-source').addEventListener('click', () => toggleForm(true));
     bindProfile(username);
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -180,6 +231,9 @@
           order: scanner.options.order,
           protocol: scanner.options.protocol,
         });
+        toggleForm(false);
+        choose.textContent = 'Change calendar';
+        choose.focus();
         source.textContent = token
           ? `GitHub GraphQL · @${user}`
           : `Public contributions for @${user}`;

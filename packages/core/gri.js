@@ -104,7 +104,7 @@
 
   function setup(canvas, width, height) {
     if (!canvas) return null;
-    const ratio = globalThis.devicePixelRatio || 1;
+    const ratio = Math.max(2, globalThis.devicePixelRatio || 1);
     canvas.width = width * ratio;
     canvas.height = height * ratio;
     Object.assign(canvas.style, { width: width + 'px', maxWidth: '100%', height: 'auto' });
@@ -136,7 +136,7 @@
       const { scan, dates } = this.scanner;
       const frame = this.frame(frac);
       c.clearRect(0, 0, this.MW, CONFIG.MH);
-      c.font = '10px ui-monospace,monospace';
+      c.font = '11px Outfit,Helvetica,Arial,sans-serif';
       c.fillStyle = this.colors.dim;
       for (const { week, label } of this.labels)
         c.fillText(label, Math.min(24 + week * CONFIG.P, this.MW - 19), 11);
@@ -180,7 +180,7 @@
       const { re, im } = mri.readout(this.scanner.scan, lines);
       for (const [samples, color] of [
         [re, this.colors.accent],
-        [im, this.scanner.theme === 'dark' ? '#f4ad6d' : '#b25417'],
+        [im, this.scanner.colors.im],
       ]) {
         c.strokeStyle = color;
         c.lineWidth = 1.5;

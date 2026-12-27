@@ -1,5 +1,12 @@
 # GRI changes
 
+## 2.0 · Scanner and interactive demo
+
+- Reconstruct a looping GRI phantom from synthetic signals. Loading a GitHub calendar replaces every sample, including the letters.
+- Put the reconstruction first, with a shared light and dark palette, local typefaces and native chart labels. Redraw plots and magnified views at the display resolution.
+- Select a k-space column, adjust RF parameters and compare pinned settings at the same line count. Track peak readout magnitude and signal loss at a fixed k-space gain.
+- Update the standalone pages, offline HTML, SVG and PNG exports. The offline HTML carries its fonts and licenses.
+
 ## 2.0 · Phase 2 — RF pulses and relaxation
 
 - Simulate RF rotations, T1 recovery, T2 decay, reversible dephasing and periodic steady state. Choose spin echo, spoiled GRE, fast spin echo or the original ideal FFT.

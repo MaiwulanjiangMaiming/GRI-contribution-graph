@@ -45,8 +45,10 @@ jobs:
             gri-output/gri-dark.svg?theme=dark
             gri-output/gri-light.svg?theme=light
 
-      - name: Copy gri-core.js to output
-        run: cp packages/core/gri-core.js gri-output/gri-core.js
+      - name: Copy scanner and local fonts to output
+        run: |
+          cp dist/gri-core.js gri-output/gri-core.js
+          cp -R dist/fonts gri-output/fonts
 
       - name: Push to output branch
         uses: crazy-max/ghaction-github-pages@v4

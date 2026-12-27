@@ -111,17 +111,18 @@ async function page(file = 'index.html') {
   return { inputs, tabs, system, requests, scans, context, advance, frames };
 }
 
-test('standalone scanners use a marked sample and the previews preserve their saved data', async () => {
+test('standalone scanners reconstruct the GRI phantom and the previews preserve their saved data', async () => {
   for (const theme of ['dark', 'light']) {
     const suffix = theme === 'light' ? '_light' : '';
     const demo = await page('github_resonance_imaging_scanner' + suffix + '.html');
     const [sample] = demo.scans;
     assert.equal(sample.options.theme, theme);
-    assert.equal(sample.options.watermark, true);
-    assert.deepEqual(sample.data.counts, demo.context.GRI.calendar.sample().counts);
+    assert.equal(sample.options.watermark, false);
+    assert.equal(sample.options.phantom, true);
+    assert.deepEqual(sample.data.counts, demo.context.GRI.calendar.phantom().counts);
     assert.equal(sample.data.dates[0][0], '2025-06-01');
     assert.equal(sample.data.dates.at(-1).at(-1), '2026-05-30');
-    assert.ok(Math.max(...sample.data.counts.flat()) <= 8);
+    assert.equal(sample.scan.protocol.sequence, 'fse');
 
     const preview = await page('preview-' + theme + '.html');
     const [saved] = preview.scans;
@@ -142,10 +143,28 @@ test('standalone scanners use a marked sample and the previews preserve their sa
   }
 });
 
-test('a public username replaces the saved snapshot and switching themes keeps the same scan', async () => {
+test('a public username replaces the looping GRI phantom and switching themes keeps the same scan', async () => {
   const { inputs, system, tabs, requests, scans, advance, frames } = await page();
   assert.equal(scans[0].options.watermark, false);
-  assert.equal(scans[0].total, 590);
+  assert.equal(scans[0].options.phantom, true);
+  assert.equal(scans[0].running, true);
+  assert.deepEqual(structuredClone(scans[0].data.counts), require('..').calendar.phantom().counts);
+  const sample = scans[0];
+  assert.equal(sample.rows, 1);
+  advance(0);
+  advance(3000);
+  assert.equal(sample.frame.lines, 26);
+  const partial = Array.from(sample.frame.magnitude);
+  advance(6000);
+  const final = Array.from(sample.frame.magnitude);
+  assert.notDeepEqual(partial, final);
+  const mask = require('..').calendar.griMask(52).flat();
+  const weakestLetter = Math.min(...final.filter((_, i) => mask[i]));
+  const strongestBackground = Math.max(...final.filter((_, i) => !mask[i]));
+  assert.ok(weakestLetter > strongestBackground && strongestBackground > 0);
+  assert.ok(sample.data.counts.flat().some((v, i) => !mask[i] && v > 0));
+  advance(9000);
+  assert.equal(sample.frame.lines, 5);
   system.fire('change', { matches: true });
   assert.equal(scans[0].options.theme, 'light');
   scans[0].setOrder('linear');
@@ -157,6 +176,7 @@ test('a public username replaces the saved snapshot and switching themes keeps t
   assert.equal(scans[1].options.theme, 'light');
   assert.equal(scans[1].options.order, 'linear');
   assert.equal(scans[1].options.watermark, false);
+  assert.equal(scans[1].options.phantom, false);
   assert.equal(scans[1].options.username, 'octocat');
   assert.match(inputs['data-source'].textContent, /@octocat/);
   advance(0);

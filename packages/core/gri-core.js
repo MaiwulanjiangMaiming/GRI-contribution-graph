@@ -41,41 +41,42 @@
 
   const THEMES = {
     dark: {
-      accent: '#45e0d8',
-      dim: '#849caa',
-      sig: ['#122a1e', '#1f5c3a', '#2f9c5b', '#46d07e', '#86f2b0'],
-      gri: ['#1a3d38', '#2a7a6e', '#3db8a8', '#5ce8d8', '#a0f5ec'],
-      unacq: '#0d141b',
-      bg: '#0b0f14',
-      panelBg: '#0f1620',
-      border: '#1e2b38',
-      text: '#cfeae4',
-      textSecondary: '#9fc4bd',
-      green: '#86f2b0',
-      echoAxis: '#27414f',
-      tooltipBg: '#161b22',
-      tooltipBorder: '#30363d',
-      canvasBg: '#080c11',
+      accent: '#68cebb',
+      green: '#56c7b4',
+      dim: '#a1abaa',
+      textSecondary: '#a1abaa',
+      text: '#e7ebea',
+      bg: '#101314',
+      canvasBg: '#101314',
+      panelBg: '#1b1f20',
+      border: '#2b3232',
+      tooltipBg: '#1b1f20',
+      tooltipBorder: '#2b3232',
+      echoAxis: '#3a4543',
+      im: '#e4a782',
+      unacq: '#222828',
+      sig: ['#242c2b', '#30524c', '#398573', '#60beaa', '#a0ead6'],
+      gri: ['#2b3232', '#39665b', '#4a9c89', '#68cebb', '#b3f1db'],
     },
     light: {
-      accent: '#0891b2',
-      dim: '#586b81',
-      sig: ['#e2e8f0', '#99f6e4', '#5eead4', '#2dd4bf', '#14b8a6'],
-      gri: ['#d1fae5', '#6ee7b7', '#34d399', '#10b981', '#059669'],
-      unacq: '#f1f5f9',
-      bg: '#ffffff',
-      panelBg: '#f8fafc',
-      border: '#e2e8f0',
-      text: '#1e293b',
-      textSecondary: '#64748b',
-      green: '#047857',
-      echoAxis: '#cbd5e1',
-      tooltipBg: '#f6f8fa',
-      tooltipBorder: '#d0d7de',
-      canvasBg: '#f8fafc',
+      accent: '#116c5c',
+      green: '#147866',
+      dim: '#5c625f',
+      textSecondary: '#5c625f',
+      text: '#282b29',
+      bg: '#f3f1ec',
+      canvasBg: '#f3f1ec',
+      panelBg: '#f8f7f2',
+      border: '#dedcd4',
+      tooltipBg: '#f8f7f2',
+      tooltipBorder: '#dedcd4',
+      echoAxis: '#c0c6bf',
+      im: '#a65632',
+      unacq: '#e5e4dc',
+      sig: ['#e2e4dc', '#bcd5cb', '#75b29e', '#338774', '#075346'],
+      gri: ['#e2e4dc', '#bcd5cb', '#75b29e', '#338774', '#044537'],
     },
   };
-
   // All inputs use UTC civil dates. Missing boundary days have no date and no signal.
   const DAY = 86400000;
   const MONTHS = [
@@ -210,7 +211,7 @@
     return labels;
   }
 
-  // The mask affects only paint colors. Never stamp letters into source counts.
+  // The opening phantom and the optional legacy watermark share the same geometry.
   function griMask(weeks) {
     const mask = matrix(weeks, false);
     const letters = [
@@ -246,7 +247,26 @@
     });
   }
 
-  const calendar = { sample, fromDays, fromWeeks, fromCounts, normalize, monthLabels, griMask };
+  // A calibration object for the opening scan. Letters and texture pass
+  // through the same RF sequence and FFT as any other input.
+  function phantom() {
+    const mask = griMask(52);
+    const data = sample();
+    const counts = data.counts.map((week, x) =>
+      week.map((n, y) => (mask[x][y] ? 22 : x >= 16 && x <= 34 ? 0 : Math.ceil(n / 2)))
+    );
+    return fromCounts({ counts, dates: data.dates });
+  }
+  const calendar = {
+    phantom,
+    sample,
+    fromDays,
+    fromWeeks,
+    fromCounts,
+    normalize,
+    monthLabels,
+    griMask,
+  };
 
   const QUERY = `query ($login: String!) {
     user(login: $login) {
@@ -692,7 +712,8 @@
       kMagnitude[i] = Math.log1p(amplitude);
       lineEnergy[Math.floor(i / height)] += amplitude * amplitude;
     }
-    const logPeak = Math.log1p(peakK) || 1;
+    // Keep the RF display gain fixed while timing and relaxation change.
+    const logPeak = Math.log1p(shot ? Math.max(total, peakK) : peakK) || 1;
     for (let i = 0; i < kMagnitude.length; i++) kMagnitude[i] /= logPeak;
     const energy = [0];
     for (const x of sequence) energy.push(energy.at(-1) + lineEnergy[x]);
@@ -754,7 +775,7 @@
     const { height, order, spectrum } = scan;
     const re = new Float64Array(height);
     const im = new Float64Array(height);
-    if (n === 0) return { re, im };
+    if (n === 0) return { re, im, peak: 0 };
     if (!Number.isInteger(n) || n < 0 || n > scan.width)
       throw new RangeError('Invalid readout line.');
     const start = order[n - 1] * height;
@@ -768,7 +789,7 @@
         im[y] = spectrum.im[start + y] / max;
       }
     }
-    return { re, im };
+    return { re, im, peak: max };
   }
 
   // Color transfer is strictly downstream of the complex-valued reconstruction.
@@ -793,7 +814,7 @@
     });
   }
   const spectralColors = ramp(
-    ['#101633', '#233970', '#2866ae', '#168dba', '#46dacc', '#edfff2'],
+    ['#172224', '#274649', '#387375', '#70b6aa', '#c5dfc5', '#fee1ac'],
     128
   );
   const imageRamps = new WeakMap();
@@ -853,7 +874,7 @@
     const title = `${escapeText(username)}'s GitHub Resonance Imaging`;
     const svg = [
       `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="ui-monospace,monospace" fill="${colors.dim}" font-size="10">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Outfit,Helvetica,Arial,sans-serif" fill="${colors.dim}" font-size="12">
   <title>${title}</title>
   <desc>2D inverse FFT reconstruction of ${scan.total} contributions from ${weeks} k-space lines.</desc>
   <style>.cell-group:hover rect { stroke: ${colors.accent}; stroke-width: 1.5; }</style>
@@ -896,9 +917,12 @@
 
   // The element's CSS width can change independently of its backing bitmap.
   function setupCanvas(canvas, width, height) {
+    // Match the CSS footprint. The browser typesets all labels separately.
     const ratio = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
+    canvas.style.aspectRatio = `${width} / ${height}`;
+    const cssWidth = canvas.clientWidth || width;
+    canvas.width = Math.round(cssWidth * ratio);
+    canvas.height = Math.round(((cssWidth * height) / width) * ratio);
     const context = canvas.getContext('2d');
     if (!context) throw new Error('A 2D canvas is required to display GRI.');
     context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
@@ -916,105 +940,656 @@
     ctx.fill();
   }
 
-  const CSS = `
-    .gri-wrapper { width:100%; max-width:720px; margin:0 auto; container-type:inline-size; color:var(--gri-text); font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; text-align:left }
-    .gri-wrapper, .gri-wrapper * { box-sizing:border-box }
-    .gri-wrapper .gri-card { background:var(--gri-bg); border:1px solid var(--gri-border); border-radius:16px; padding:20px 24px }
-    .gri-wrapper .gri-title, .gri-wrapper .gri-header, .gri-wrapper .gri-status, .gri-wrapper .gri-actions, .gri-wrapper .gri-params, .gri-wrapper .gri-traces { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
-    .gri-wrapper .gri-header { justify-content:space-between }
-    .gri-wrapper .gri-title { flex-wrap:nowrap; font-weight:500; letter-spacing:.2px; font-size:14px }
-    .gri-wrapper .gri-title svg { flex:none; color:var(--gri-accent) }
-    .gri-wrapper .gri-title b { white-space:nowrap }
-    .gri-wrapper .gri-status { gap:6px; border:1px solid var(--gri-border); border-radius:20px; background:var(--gri-panelBg); padding:3px 10px; font-size:11px; color:var(--gri-accent) }
-    .gri-wrapper .gri-status::before { content:""; height:6px; width:6px; border-radius:50%; background:currentColor }
-    .gri-wrapper .gri-params { margin:14px 0 16px; gap:4px; font-size:10px; color:var(--gri-textSecondary) }
-    .gri-wrapper .gri-params span { background:var(--gri-panelBg); border:1px solid var(--gri-border); border-radius:6px; padding:3px 8px; overflow-wrap:anywhere }
-    .gri-wrapper b { color:var(--gri-accent); font-weight:600 }
-    .gri-wrapper .gri-panel { position:relative; background:var(--gri-canvasBg); border:1px solid var(--gri-border); border-radius:12px; padding:12px 14px }
-    .gri-wrapper canvas { display:block; width:100%; height:auto; margin:0 auto }
-    .gri-wrapper .gri-tip { position:absolute; padding:5px 8px; color:var(--gri-text); background:var(--gri-tooltipBg); border:1px solid var(--gri-tooltipBorder); border-radius:7px; box-shadow:0 3px 10px #0002; z-index:1; font-size:11px; pointer-events:none; width:max-content; max-width:calc(100% - 2px); white-space:pre-line }
-    .gri-wrapper .gri-caption, .gri-wrapper .gri-legend { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; color:var(--gri-dim); font-size:11px }
-    .gri-wrapper .gri-caption { margin-bottom:6px }
-    .gri-wrapper .gri-caption strong, .gri-wrapper .gri-legend strong { font-weight:600; color:var(--gri-textSecondary) }
-    .gri-wrapper .gri-caption b { font-variant-numeric:tabular-nums; color:var(--gri-text) }
-    .gri-wrapper .gri-traces { margin-top:14px; gap:12px; align-items:stretch; color:var(--gri-dim) }
-    .gri-wrapper .gri-plot { flex:1 1 145px; min-width:0 }
-    .gri-wrapper .gri-echo { flex-grow:1.15 }
-    .gri-wrapper .gri-legend { font-size:10px; gap:4px }
-    .gri-wrapper .gri-legend .gri-im { color:var(--gri-im) }
-    .gri-wrapper .gri-plot canvas { margin-top:5px; border:1px solid var(--gri-border); border-radius:8px; background:var(--gri-canvasBg) }
-    .gri-wrapper .gri-hud { flex:1.2 1 176px; min-width:0; display:flex; flex-direction:column; justify-content:space-evenly; padding:5px 12px; border-radius:10px; border:1px solid var(--gri-border); background:var(--gri-panelBg) }
-    .gri-wrapper .gri-hud div { display:flex; flex-wrap:wrap; gap:4px; justify-content:space-between; padding:7px 0; border-bottom:1px solid var(--gri-border) }
-    .gri-wrapper .gri-hud div:last-child { border-bottom:0 }
-    .gri-wrapper .gri-hud b { color:var(--gri-text) }
-    .gri-wrapper .gri-actions { margin-top:14px; gap:8px }
-    .gri-wrapper button, .gri-wrapper select { color:var(--gri-text); background:var(--gri-panelBg); font:inherit; border:1px solid var(--gri-border); border-radius:9px; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:6px 10px; min-height:34px }
-    .gri-wrapper button:hover, .gri-wrapper select:hover { border-color:var(--gri-accent) }
-    .gri-wrapper button:disabled { opacity:.42; cursor:default }
-    .gri-wrapper .gri-step { flex:none; min-width:30px; padding:4px; background:transparent; border-color:transparent; color:var(--gri-textSecondary); font-size:19px; line-height:1 }
-    .gri-wrapper .gri-step:enabled:hover { color:var(--gri-accent); border-color:var(--gri-border) }
-    .gri-wrapper .gri-seek { display:flex; align-items:center; flex:1 1 120px; min-width:0 }
-    .gri-wrapper input[type="range"] { width:100%; margin:0; min-width:0; background:transparent; border:0; padding:0; height:28px; min-height:0; cursor:pointer; accent-color:var(--gri-accent); touch-action:pan-y }
-    .gri-wrapper [hidden] { display:none !important }
-    .gri-wrapper .gri-choices, .gri-wrapper .gri-seq-head, .gri-wrapper label, .gri-wrapper .gri-shot { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
-    .gri-wrapper .gri-choices { margin:0 0 14px; gap:14px }
-    .gri-wrapper label { font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--gri-dim); flex:initial; min-width:0 }
-    .gri-wrapper select { color:var(--gri-text); font-size:12px; min-width:0; padding:5px 8px; font-family:inherit }
-    .gri-wrapper .gri-choices label { flex:1 }
-    .gri-wrapper .gri-choices select { flex:1 }
-    .gri-wrapper .gri-physics { border-top:1px solid var(--gri-border); margin-top:16px; padding-top:14px }
-    .gri-wrapper .gri-seq-head strong { margin-right:auto; font-size:13px }
-    .gri-wrapper .gri-seq-head button { font-size:11px }
-    .gri-wrapper .gri-inputs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:10px 0 }
-    .gri-wrapper .gri-inputs label { display:block; line-height:1.7 }
-    .gri-wrapper input[type="number"] { width:100%; padding:6px 7px; font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--gri-text); border-radius:6px; min-height:34px; background:var(--gri-canvasBg); border:1px solid var(--gri-border) }
-    .gri-wrapper .gri-warning { color:var(--gri-im); font-size:11px }
-    .gri-wrapper .gri-warning:not(:empty) { margin-bottom:8px }
-    .gri-wrapper .gri-curves { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:10px 0 }
-    .gri-wrapper .gri-curves > div { min-width:0; background:var(--gri-canvasBg); border:1px solid var(--gri-border); border-radius:8px; padding:7px 9px 0 }
-    .gri-wrapper .gri-curves svg { display:block; width:100%; height:auto }
-    .gri-wrapper .gri-curves .gri-legend { font-size:11px }
-    .gri-wrapper .gri-shot { color:var(--gri-textSecondary); justify-content:space-between; font-size:11px; font-variant-numeric:tabular-nums }
-    .gri-wrapper .gri-summary, .gri-wrapper .gri-note { color:var(--gri-dim); font-size:11px; line-height:1.5 }
-    .gri-wrapper .gri-note { margin-top:6px }
-    @container (max-width:560px) {
-      .gri-wrapper .gri-choices { gap:8px }
-      .gri-wrapper .gri-choices label { display:block }
-      .gri-wrapper .gri-choices select { width:100%; margin-top:4px; padding-inline:4px }
-      .gri-wrapper .gri-seq-head strong { flex-basis:100% }
-      .gri-wrapper .gri-inputs { grid-template-columns:repeat(3,minmax(0,1fr)) !important }
-      .gri-wrapper input[type="number"] { font-size:16px }
-      .gri-wrapper .gri-shot { gap:4px 10px }
-      .gri-wrapper .gri-curves .gri-legend { font-size:10px }
+  const CSS = /* CSS */ `
+    .gri-wrapper {
+      --sans: Outfit, 'Helvetica Neue', Arial, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+      --serif: Newsreader, Georgia, serif;
+      --soft: color-mix(in srgb, var(--gri-accent) 10%, transparent);
+      margin: auto;
+      width: 100%;
+      max-width: 960px;
+      color: var(--gri-text);
+      background: var(--gri-bg);
+      container: scanner / inline-size;
+      font: 15px/1.55 var(--sans);
+      text-align: left;
     }
-    @container (max-width:420px) {
-      .gri-wrapper .gri-curves { grid-template-columns:1fr }
+    .gri-wrapper,
+    .gri-wrapper * {
+      box-sizing: border-box;
     }
-    .gri-wrapper :focus-visible { outline:2px solid var(--gri-accent); outline-offset:2px }
-    @container (max-width:560px) {
-      .gri-wrapper .gri-card { padding:15px 12px }
-      .gri-wrapper .gri-panel { padding:10px 6px }
-      .gri-wrapper .gri-plot { flex-basis:95px }
-      .gri-wrapper .gri-hud { flex-basis:100%; flex-direction:row; padding:9px 0; align-items:center; font-size:11px }
-      .gri-wrapper .gri-hud div { flex:1; flex-direction:column; align-items:center; border-bottom:0; padding:0; border-right:1px solid var(--gri-border) }
-      .gri-wrapper .gri-hud div:last-child { flex-grow:1.35; border-right:0 }
-      .gri-wrapper .gri-traces { gap:10px; margin-top:10px }
-      .gri-wrapper .gri-params span { padding:3px 6px }
-      .gri-wrapper .gri-title { font-size:13px; gap:6px }
-      .gri-wrapper button, .gri-wrapper select { min-height:42px; min-width:42px }
-      .gri-wrapper .gri-actions { margin-top:5px; gap:4px }
-      .gri-wrapper .gri-seek { flex-basis:100%; order:-1 }
-      .gri-wrapper .gri-step { min-width:40px }
-      .gri-wrapper .gri-legend { font-size:9px }
-      .gri-wrapper .gri-caption { font-size:10px }
-      .gri-wrapper .gri-tip { font-size:clamp(9px, 3cqw, 11px) }
+    .gri-wrapper .gri-choice {
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
-    @container (max-width:345px) {
-      .gri-wrapper .gri-legend .gri-index { display:none }
-      .gri-wrapper .gri-hud { font-size:10px }
+    .gri-wrapper .gri-choice select {
+      display: none;
+    }
+    .gri-wrapper .gri-zoom {
+      position: fixed;
+      inset: 0;
+      width: 96vw;
+      max-width: none;
+      padding: 40px 2vw;
+      background: var(--gri-bg);
+      color: var(--gri-text);
+      border: 0;
+      overflow: visible;
+    }
+    .gri-wrapper .gri-zoom::backdrop {
+      background: color-mix(in srgb, var(--gri-bg) 94%, transparent);
+    }
+    .gri-wrapper .gri-zoom canvas {
+      transform-origin: left top;
+      cursor: zoom-out;
+    }
+    .gri-wrapper .gri-zoom button {
+      position: absolute;
+      top: 0;
+      right: 2vw;
+    }
+    .gri-wrapper [hidden] {
+      display: none !important;
+    }
+    .gri-wrapper :focus-visible {
+      outline: 2px solid var(--gri-accent);
+      outline-offset: 3px;
+    }
+    .gri-wrapper :is(button, select, input) {
+      color: inherit;
+      background: none;
+      cursor: pointer;
+      font: inherit;
+      border: 0;
+      margin: 0;
+      padding: 0;
+      touch-action: manipulation;
+    }
+    .gri-wrapper button,
+    .gri-wrapper select {
+      transition:
+        color 0.15s,
+        background-color 0.15s;
+      min-height: 34px;
+    }
+    .gri-wrapper button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      line-height: 1.25;
+    }
+    .gri-wrapper button:hover,
+    .gri-wrapper select:hover {
+      color: var(--gri-accent);
+    }
+    .gri-wrapper button:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    .gri-wrapper :is(b, .gri-index, .gri-tip, .gri-summary, .gri-legend > span, .gri-status) {
+      font: 450 13px/1.5 var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .gri-wrapper
+      :is(
+        .gri-caption,
+        .gri-legend,
+        .gri-actions,
+        .gri-seq-head,
+        .gri-shot,
+        .gri-hud,
+        .gri-meta,
+        .gri-choices,
+        .gri-compare
+      ) {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .gri-wrapper :is(.gri-caption, .gri-legend, .gri-shot, .gri-hud, .gri-seq-head, .gri-choices) {
+      justify-content: space-between;
+    }
+    .gri-wrapper :is(.gri-caption, .gri-legend, .gri-seq-head) strong {
+      font: 550 22px/1.2 var(--serif);
+      letter-spacing: -0.025em;
+      color: var(--gri-text);
+    }
+    .gri-wrapper .gri-caption strong {
+      font-size: 26px;
+    }
+    .gri-wrapper .gri-status {
+      color: var(--gri-accent);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .gri-wrapper .gri-status:before {
+      content: '';
+      background: currentColor;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+    .gri-wrapper .gri-meta {
+      margin-left: auto;
+      color: var(--gri-dim);
+      font-size: 13px;
+      gap: 15px;
+    }
+    .gri-wrapper .gri-meta b {
+      color: var(--gri-text);
+    }
+    .gri-wrapper .gri-panel {
+      position: relative;
+      margin: 12px 0 26px;
+    }
+    .gri-wrapper canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      margin: auto;
+    }
+    .gri-wrapper .gri-main {
+      cursor: crosshair;
+    }
+    .gri-wrapper .gri-tip {
+      position: absolute;
+      white-space: pre-line;
+      max-width: 100%;
+      padding: 9px 12px;
+      background: var(--gri-panelBg);
+      border: 1px solid var(--gri-border);
+      font-size: 12px;
+      pointer-events: none;
+      box-shadow: 0 4px 15px #0001;
+      border-radius: 6px;
+      z-index: 2;
+    }
+    .gri-wrapper .gri-traces,
+    .gri-wrapper .gri-curves {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(24px, 6cqw, 62px);
+    }
+    .gri-wrapper .gri-plot:only-child {
+      grid-column: 1/-1;
+      max-width: 460px;
+      width: 100%;
+      margin: auto;
+    }
+    .gri-wrapper .gri-legend {
+      color: var(--gri-dim);
+      margin: 0 0 9px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .gri-wrapper .gri-legend strong {
+      margin-right: auto;
+    }
+    .gri-wrapper .gri-legend b {
+      color: var(--gri-accent);
+    }
+    .gri-wrapper .gri-legend .gri-im {
+      color: var(--gri-im);
+      margin-left: 8px;
+    }
+    .gri-wrapper .gri-legend b:before {
+      content: '';
+      display: inline-block;
+      vertical-align: middle;
+      width: 14px;
+      height: 2px;
+      margin-right: 5px;
+      background: currentColor;
+    }
+    .gri-wrapper .gri-axis {
+      display: flex;
+      justify-content: space-between;
+      margin: 4px 8px 0;
+      font: 450 13px/1.5 var(--mono);
+      color: var(--gri-dim);
+    }
+    .gri-wrapper .gri-echo .gri-axis {
+      margin-inline: 6px;
+    }
+    .gri-wrapper .gri-traces .gri-legend {
+      flex-wrap: nowrap;
+      white-space: nowrap;
+    }
+    .gri-wrapper .gri-index {
+      font-size: 12px;
+    }
+    .gri-wrapper .gri-plot {
+      container: plot / inline-size;
+    }
+    @container plot (max-width:355px) {
+      .gri-wrapper .gri-plot .gri-index {
+        display: none;
+      }
+    }
+    @container plot (max-width:186px) {
+      .gri-wrapper .gri-plot .gri-legend b:before {
+        width: 7px;
+        margin-right: 3px;
+      }
+    }
+    .gri-wrapper .gri-image {
+      position: relative;
+      margin: auto;
+    }
+    .gri-wrapper .gri-dates {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      font: 450 12px/14px var(--sans);
+      color: var(--gri-dim);
+    }
+    .gri-wrapper .gri-dates span {
+      position: absolute;
+    }
+    .gri-wrapper .gri-zoom .gri-scroll {
+      overflow-x: auto;
+      transform-origin: top left;
+    }
+    .gri-wrapper .gri-zoom .gri-image {
+      width: 100%;
+      min-width: var(--zoom-width, 800px);
+      transform-origin: top left;
+      cursor: zoom-out;
+    }
+    .gri-wrapper .gri-panel:has(.gri-dates:empty) {
+      margin-block: 20px 34px;
+    }
+    .gri-wrapper .gri-k {
+      cursor: crosshair;
+      touch-action: pan-y;
+    }
+    .gri-wrapper .gri-actions {
+      gap: 6px;
+      margin-top: 22px;
+    }
+    .gri-wrapper .gri-actions button,
+    .gri-wrapper .gri-expand {
+      flex: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      color: var(--gri-textSecondary);
+    }
+    .gri-wrapper .gri-actions button:enabled:hover,
+    .gri-wrapper .gri-expand:hover {
+      background: var(--soft);
+      color: var(--gri-accent);
+    }
+    .gri-wrapper .gri-actions .gri-play {
+      background: var(--gri-accent);
+      color: var(--gri-bg);
+      width: 40px;
+      height: 40px;
+    }
+    .gri-wrapper .gri-actions .gri-play:enabled:hover {
+      background: var(--gri-green);
+      color: var(--gri-bg);
+    }
+    .gri-wrapper input[type='range'] {
+      width: 100%;
+      min-width: 0;
+      appearance: none;
+      height: 32px;
+      cursor: pointer;
+      position: relative;
+      accent-color: var(--gri-accent);
+      background: var(--gri-border);
+      background-size: 100% 2px;
+      clip-path: none;
+      background-color: transparent;
+    }
+    .gri-wrapper input[type='range']::-webkit-slider-runnable-track {
+      background: var(--gri-border);
+      height: 3px;
+      border-radius: 2px;
+    }
+    .gri-wrapper input[type='range']::-webkit-slider-thumb {
+      appearance: none;
+      background: var(--gri-accent);
+      width: 12px;
+      height: 12px;
+      margin-top: -4.5px;
+      border-radius: 50%;
+      transition: scale 0.15s;
+    }
+    .gri-wrapper input[type='range']:hover::-webkit-slider-thumb {
+      scale: 1.22;
+    }
+    .gri-wrapper input[type='range']::-moz-range-track {
+      background: var(--gri-border);
+      height: 3px;
+    }
+    .gri-wrapper input[type='range']::-moz-range-thumb {
+      background: var(--gri-accent);
+      border: 0;
+      border-radius: 50%;
+      width: 12px;
+      height: 12px;
+    }
+    .gri-wrapper .gri-track {
+      position: relative;
+      margin: 0 10px;
+      flex: 1;
+      display: flex;
+      align-items: center;
+    }
+    .gri-wrapper .gri-track:after {
+      content: '';
+      pointer-events: none;
+      position: absolute;
+      width: var(--progress);
+      height: 3px;
+      background: var(--gri-accent);
+      border-radius: 2px;
+    }
+    .gri-wrapper .gri-count {
+      flex: none;
+      min-width: 8ch;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .gri-wrapper .gri-choices {
+      margin: 18px 0 0;
+      border-top: 1px solid var(--gri-border);
+      padding: 20px 0;
+      gap: 8px 16px;
+      flex-wrap: wrap;
+    }
+    .gri-wrapper .gri-choices label,
+    .gri-wrapper .gri-seq-head label {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      color: var(--gri-dim);
+      font-size: 14px;
+    }
+    .gri-wrapper select {
+      color: var(--gri-text);
+      padding: 4px;
+      font-weight: 500;
+    }
+    .gri-wrapper .gri-switch {
+      display: flex;
+      position: relative;
+      isolation: isolate;
+      gap: 0;
+    }
+    .gri-wrapper .gri-switch button {
+      font-size: 14px;
+      white-space: nowrap;
+      min-height: 34px;
+      padding: 0 11px;
+      border-radius: 6px;
+    }
+    .gri-wrapper .gri-switch button[aria-pressed='true'] {
+      color: var(--gri-accent);
+      font-weight: 500;
+    }
+    .gri-wrapper .gri-switch i {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: var(--soft);
+      border-radius: 6px;
+      z-index: -1;
+      transition:
+        transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+        width 0.24s;
+    }
+    .gri-wrapper .gri-seq-head {
+      flex-wrap: wrap;
+      gap: 10px 18px;
+    }
+    .gri-wrapper .gri-seq-head strong {
+      margin-right: auto;
+    }
+    .gri-wrapper .gri-physics {
+      border-top: 1px solid var(--gri-border);
+      padding-top: 22px;
+    }
+    .gri-wrapper .gri-seq-head button,
+    .gri-wrapper .gri-compare button {
+      color: var(--gri-accent);
+      font-size: 14px;
+    }
+    .gri-wrapper .gri-inputs {
+      display: grid;
+      gap: 20px;
+      margin-top: 12px;
+    }
+    .gri-wrapper .gri-inputs > div {
+      min-width: 0;
+    }
+    .gri-wrapper .gri-inputs label {
+      min-width: 0;
+      display: block;
+      font: 13px/1.5 var(--sans);
+      color: var(--gri-dim);
+    }
+    .gri-wrapper input[type='number'] {
+      display: block;
+      width: 100%;
+      min-height: 30px;
+      cursor: text;
+      font: 500 16px/1.5 var(--mono);
+      color: var(--gri-text);
+    }
+    .gri-wrapper .gri-inputs input[type='range'] {
+      display: block;
+      height: 22px;
+    }
+    .gri-wrapper .gri-inputs input[type='range']::-webkit-slider-thumb {
+      width: 9px;
+      height: 9px;
+      margin-top: -3px;
+    }
+    .gri-wrapper .gri-warning {
+      color: var(--gri-im);
+      font-size: 14px;
+    }
+    .gri-wrapper .gri-summary {
+      margin: 12px 0 24px;
+      color: var(--gri-dim);
+    }
+    .gri-wrapper .gri-curves strong {
+      font: 500 15px var(--sans);
+      letter-spacing: 0;
+    }
+    .gri-wrapper .gri-curve {
+      position: relative;
+    }
+    .gri-wrapper .gri-curve span {
+      position: absolute;
+      top: 16.667%;
+      margin-top: -8px;
+      font: 12px/16px var(--mono);
+      color: var(--gri-dim);
+    }
+    .gri-wrapper .gri-curves svg {
+      width: 100%;
+      display: block;
+      font-family: var(--mono);
+    }
+    .gri-wrapper .gri-shot,
+    .gri-wrapper .gri-hud,
+    .gri-wrapper .gri-params,
+    .gri-wrapper .gri-note,
+    .gri-wrapper .gri-compare {
+      font-size: 13px;
+      color: var(--gri-dim);
+      flex-wrap: wrap;
+      gap: 6px 18px;
+    }
+    .gri-wrapper .gri-shot b,
+    .gri-wrapper .gri-hud b {
+      color: var(--gri-text);
+      font-size: 13px;
+      margin-left: 4px;
+    }
+    .gri-wrapper .gri-note {
+      margin-top: 10px;
+    }
+    .gri-wrapper .gri-hud {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--gri-border);
+    }
+    .gri-wrapper .gri-params {
+      display: flex;
+      margin-right: auto;
+    }
+    .gri-wrapper .gri-compare {
+      margin-top: 10px;
+    }
+    .gri-wrapper .gri-compare button:hover,
+    .gri-wrapper .gri-seq-head button:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    @container scanner (max-width:800px) {
+      .gri-wrapper .gri-choices {
+        justify-content: start;
+      }
+      .gri-wrapper .gri-choices label {
+        flex-basis: 100%;
+        justify-content: space-between;
+      }
+      .gri-wrapper .gri-choice {
+        width: 100%;
+      }
+      .gri-wrapper .gri-choice label {
+        flex-basis: 86px;
+      }
+    }
+    @container scanner (max-width:600px) {
+      .gri-wrapper .gri-choice .gri-switch {
+        display: none;
+      }
+      .gri-wrapper .gri-choice label {
+        flex-basis: 100%;
+      }
+      .gri-wrapper .gri-choice select {
+        display: block;
+      }
+      .gri-wrapper .gri-choice {
+        width: auto;
+        flex: 1 1 auto;
+      }
+      .gri-wrapper .gri-caption {
+        flex-wrap: wrap;
+        gap: 4px 10px;
+      }
+      .gri-wrapper .gri-caption strong {
+        font-size: 23px;
+      }
+      .gri-wrapper .gri-meta {
+        gap: 6px;
+      }
+      .gri-wrapper .gri-traces {
+        gap: 20px;
+      }
+      .gri-wrapper .gri-legend strong {
+        font-size: 19px;
+      }
+      .gri-wrapper .gri-legend > span,
+      .gri-wrapper .gri-legend b {
+        font-size: 12px;
+      }
+      .gri-wrapper .gri-actions {
+        gap: 1px;
+      }
+      .gri-wrapper .gri-track {
+        margin: 0 7px;
+      }
+      .gri-wrapper .gri-inputs {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 10px 18px;
+      }
+      .gri-wrapper .gri-curves {
+        grid-template-columns: 1fr;
+      }
+      .gri-wrapper .gri-scale {
+        display: none;
+      }
+      .gri-wrapper .gri-choices {
+        gap: 16px;
+      }
+      .gri-wrapper .gri-params {
+        width: 100%;
+      }
+      .gri-wrapper .gri-seq-head strong {
+        flex-basis: 100%;
+      }
+      .gri-wrapper .gri-shot {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      .gri-wrapper .gri-shot b {
+        font-size: 12px;
+      }
+      .gri-wrapper .gri-status {
+        order: 3;
+        flex-basis: 100%;
+      }
+    }
+    @container scanner (max-width:370px) {
+      .gri-wrapper .gri-caption {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 6px;
+      }
+      .gri-wrapper .gri-caption strong {
+        grid-column: 1;
+        grid-row: 1;
+      }
+      .gri-wrapper .gri-caption .gri-status {
+        grid-column: 1;
+        grid-row: 2;
+      }
+      .gri-wrapper .gri-caption .gri-meta {
+        display: contents;
+        font-size: 12px;
+      }
+      .gri-wrapper .gri-meta > span {
+        grid-column: 2;
+        grid-row: 2;
+        justify-self: end;
+      }
+      .gri-wrapper .gri-expand {
+        grid-column: 2;
+        grid-row: 1;
+        justify-self: end;
+      }
+      .gri-wrapper .gri-traces {
+        grid-template-columns: 1fr;
+        gap: 18px;
+      }
+      .gri-wrapper .gri-actions .gri-play {
+        height: 34px;
+        width: 34px;
+      }
+      .gri-wrapper .gri-count {
+        font-size: 12px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .gri-wrapper * {
+        transition: none !important;
+        animation: none !important;
+      }
     }
   `;
-
   let nextId = 0;
   const active = new WeakMap();
   const LP = 26,
@@ -1034,9 +1609,10 @@
     const fields = Object.entries(inputs)
       .map(
         ([key, label]) =>
-          `<label id="gri-field-${key}-${id}"><span id="gri-label-${key}-${id}">${label}</span>
+          `<div id="gri-field-${key}-${id}"><label for="gri-${key}-${id}" id="gri-label-${key}-${id}">${label}</label>
         <input type="number" id="gri-${key}-${id}" step="${key === 'etl' ? 1 : 'any'}" aria-describedby="gri-validation-${id}" required>
-      </label>`
+         <input type="range" id="gri-dial-${key}-${id}" aria-label="Adjust ${label.split(' ·')[0]}">
+      </div>`
       )
       .join('');
     return {
@@ -1073,7 +1649,12 @@
       <div class="gri-curves" id="gri-curves-${id}"></div>
       <div class="gri-shot" id="gri-shot-${id}"></div>
       <div class="gri-note" id="gri-note-${id}"></div>
-    </div>`,
+      </div>
+      <div class="gri-compare">
+        <button type="button" id="gri-pin-${id}">Pin settings</button>
+        <button type="button" id="gri-swap-${id}" hidden>Show pinned</button>
+        <span id="gri-ref-${id}" role="status"></span>
+      </div>`,
     };
   }
 
@@ -1107,14 +1688,15 @@
             )
             .join('');
       return `<div><div class="gri-legend"><strong style="color:${color}">${name}</strong><span>${+duration.toFixed(4)} ms</span></div>
+      <div class="gri-curve"><span aria-hidden="true">1</span><span aria-hidden="true" style="top:${(100 * y(0)) / 90}%">0</span>
       <svg viewBox="0 0 280 90" role="img" aria-label="${name} from 0 to ${+duration.toFixed(4)} milliseconds">
         <path d="M12 15H268M12 77H268" stroke="var(--gri-border)"/>
         ${pulses}
         <path d="M12 ${y(0)}H268" stroke="var(--gri-dim)" opacity=".5"/>
-        <g fill="var(--gri-dim)" font-size="9"><text x="1" y="18">1</text><text x="1" y="${y(0) + 3}">0</text></g>
+
         <polyline points="${points}" stroke="${color}" stroke-width="1.7" stroke-linejoin="round" fill="none"/>
         ${markers}
-      </svg></div>`;
+      </svg></div></div>`;
     };
     return plot(false) + plot(true);
   }
@@ -1141,6 +1723,7 @@
         speed,
         order,
         protocol: options.protocol,
+        phantom: !!options.phantom,
         showKSpace,
         showEcho,
         showHUD,
@@ -1156,10 +1739,15 @@
       this.onFrame = (ts) => this.tick(ts);
       this.createDOM();
       this.setTheme(theme);
-      if (showKSpace) this.kx = setupCanvas(this.kCanvas, CONFIG.KW, CONFIG.KH);
-      if (showEcho) this.ex = setupCanvas(this.readout, CONFIG.EW, CONFIG.EH);
+
       this.setData(data);
       this.setupEvents();
+      document.fonts?.ready.then(() => {
+        if (!this.destroyed) {
+          this.syncSwitches();
+          this.draw();
+        }
+      });
       if (autoPlay) this.start();
       else this.updatePlayButton();
     }
@@ -1175,11 +1763,13 @@
       const { showKSpace, showEcho, showHUD } = this.options;
       const id = this.id;
       const controls = scanControls(id);
+      const symbol = (path) =>
+        `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="${path}"/></svg>`;
       const plots = [
         showKSpace &&
           `<div class="gri-plot">
-          <div class="gri-legend"><strong>k-space</strong><span>log(1+|K|)</span></div>
-          <canvas id="gri-k-${id}" role="img"></canvas>
+          <div class="gri-legend"><strong>k-space</strong><span class="gri-scale">log(1+|K|)</span></div>
+          <canvas class="gri-k" id="gri-k-${id}" role="img" title="Select a column to jump to its acquisition"></canvas><div class="gri-axis" aria-hidden="true"><span>−PE</span><span>DC</span><span>+PE</span></div>
         </div>`,
         showEcho &&
           `<div class="gri-plot gri-echo">
@@ -1187,13 +1777,7 @@
             <strong>Readout</strong><span class="gri-index" id="gri-index-${id}"></span>
             <span><b>Re</b> <b class="gri-im">Im</b></span>
           </div>
-          <canvas id="gri-echo-${id}" role="img"></canvas>
-        </div>`,
-        showHUD &&
-          `<div class="gri-hud">
-          <div>PE lines <b id="gri-pe-${id}"></b></div>
-          <div>Energy <b id="gri-energy-${id}"></b></div>
-          <div>Contributions <b id="gri-total-${id}"></b></div>
+          <canvas id="gri-echo-${id}" role="img"></canvas><div class="gri-axis" aria-hidden="true"><span>−3</span><span>0</span><span>+3</span></div>
         </div>`,
       ]
         .filter(Boolean)
@@ -1202,36 +1786,33 @@
         <style>${CSS}</style>
         <section class="gri-wrapper" id="gri-card-${id}" aria-label="GitHub Resonance Imaging">
           <div class="gri-card">
-            <div class="gri-header">
-              <div class="gri-title">
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>
-                </svg>
-                <span>GitHub Resonance Imaging <b>(GRI)</b></span>
-              </div>
-              <span class="gri-status" id="gri-status-${id}"></span>
-            </div>
-            <div class="gri-params" id="gri-params-${id}"></div>
-            ${controls.choices}
             <div class="gri-caption">
-              <span><strong>Reconstruction</strong> · |iFFT|</span>
-              <span title="Root mean square error against the fully sampled image for this protocol">RMSE <b id="gri-error-${id}"></b></span>
+              <strong>Reconstruction</strong><span class="gri-status" id="gri-status-${id}"></span>
+              <div class="gri-meta">
+                ${showHUD ? `<span><b id="gri-total-${id}"></b> <span id="gri-unit-${id}"></span></span>` : ''}
+                <button class="gri-expand" id="gri-expand-${id}" type="button" aria-label="Enlarge reconstruction" title="Enlarge reconstruction">${symbol('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')}</button>
+              </div>
             </div>
             <div class="gri-panel" id="gri-panel-${id}">
-              <canvas id="gri-main-${id}" tabindex="0" aria-describedby="gri-tip-${id}"></canvas>
+              <div class="gri-image" id="gri-image-${id}"><canvas class="gri-main" id="gri-main-${id}" tabindex="0" aria-describedby="gri-tip-${id}"></canvas><div class="gri-dates" aria-hidden="true" id="gri-dates-${id}"></div></div>
               <span class="gri-tip" id="gri-tip-${id}" role="tooltip" aria-live="polite" hidden></span>
             </div>
             ${plots ? `<div class="gri-traces">${plots}</div>` : ''}
             <div class="gri-actions">
-              <button type="button" id="gri-play-${id}"></button>
-              <button type="button" id="gri-rescan-${id}">Re-scan</button>
-              <div class="gri-seek">
-                <button class="gri-step" type="button" id="gri-prev-${id}" aria-label="Previous line" title="Previous line">−</button>
-                <input id="gri-lines-${id}" type="range" aria-label="Acquired k-space lines" min="0" step="1">
-                <button class="gri-step" type="button" id="gri-next-${id}" aria-label="Next line" title="Next line">+</button>
-              </div>
+              <button class="gri-play" type="button" id="gri-play-${id}"></button>
+              <button type="button" id="gri-prev-${id}" aria-label="Previous line" title="Previous line">${symbol('M6 5v14M18 5l-9 7 9 7z')}</button>
+              <button type="button" id="gri-next-${id}" aria-label="Next line" title="Next line">${symbol('M18 5v14M6 5l9 7-9 7z')}</button>
+              <div class="gri-track" id="gri-track-${id}"><input id="gri-lines-${id}" type="range" aria-label="Acquired k-space lines" min="0" step="1"></div>
+              <b class="gri-count" id="gri-pe-${id}" title="Acquired lines"></b>
+              <button type="button" id="gri-rescan-${id}" aria-label="Re-scan" title="Re-scan">${symbol('M4 10a8 8 0 1 1 1 7M4 4v6h6')}</button>
             </div>
+            ${controls.choices}
             ${controls.settings}
+            <div class="gri-hud">
+              <div class="gri-params" id="gri-params-${id}"></div>
+              ${showHUD ? `<span>Energy <b id="gri-energy-${id}"></b></span>` : ''}
+              <span title="Error relative to a full scan with these settings">RMSE <b id="gri-error-${id}"></b></span>
+            </div>
           </div>
         </section>`;
       this.canvas = this.el('main');
@@ -1249,8 +1830,8 @@
         this.readout = this.el('echo');
         this.peIndex = this.el('index');
       }
+      this.pe = this.el('pe');
       if (showHUD) {
-        this.pe = this.el('pe');
         this.energy = this.el('energy');
         this.signal = this.el('total');
       }
@@ -1259,7 +1840,7 @@
     setTheme(theme) {
       this.options.theme = themeName(theme);
       this.C = THEMES[this.options.theme];
-      this.imaginaryColor = this.options.theme === 'dark' ? '#f4ad6d' : '#b25417';
+      this.imaginaryColor = this.C.im;
       const style = this.el('card').style;
       style.cssText = Object.entries({ ...this.C, im: this.imaginaryColor })
         .filter(([, value]) => typeof value === 'string')
@@ -1272,6 +1853,11 @@
     setData(input) {
       const data = normalize(input);
       this.scan = mri.createScan(data.counts, this.options.order, this.options.protocol);
+      this.clearPin();
+      if (this.data && this.options.phantom) {
+        this.options.phantom = false;
+        this.options.username = '';
+      }
       this.data = data;
       this.weeks = this.scan.width;
       this.total = this.scan.total;
@@ -1279,21 +1865,28 @@
       this.slider.max = this.weeks;
       this.orderSelect.value = this.options.order;
       this.updateSettings();
-      if (this.signal) this.signal.textContent = String(this.total);
+      if (this.signal) {
+        this.signal.textContent = String(this.total);
+        this.el('unit').textContent = this.options.phantom ? 'sample units' : 'contributions';
+      }
       const dates = data.dates.flat();
       const valid = dates.filter(Boolean);
       const params = [
         ['Matrix', `${this.weeks}×7`],
         ['FOV', `${valid.length} d`],
-        ['FFT', '2D'],
-        ['User', this.options.username],
+
+        ...(this.options.username
+          ? [[this.options.phantom ? 'Sample' : 'User', this.options.username]]
+          : []),
       ];
       this.el('params').innerHTML = params
         .map(([k, v]) => `<span>${k} <b>${escapeText(v)}</b></span>`)
         .join('');
       this.canvas.setAttribute(
         'aria-label',
-        `Reconstructed image of ${this.total} contributions from ${valid[0]} to ${valid.at(-1)}. Use arrow keys to inspect the original dates.`
+        this.options.phantom
+          ? 'Reconstruction of a sample signal spelling GRI. Use arrow keys to inspect samples.'
+          : `Reconstructed image of ${this.total} contributions from ${valid[0]} to ${valid.at(-1)}. Use arrow keys to inspect the original dates.`
       );
       this.cursor = dates.findLastIndex(Boolean);
       // Manual and reduced-motion views open on the completed reconstruction.
@@ -1321,17 +1914,36 @@
     updateSettings(editing = false) {
       const { protocol: p, shot, shots, durationMs, effectiveTE } = this.scan;
       this.options.protocol = p;
+      if (this.changes) {
+        this.changes = null;
+        this.el('swap').textContent = 'Show pinned';
+      }
       this.el('sequence').value = p.sequence;
       this.el('physics').hidden = !shot;
       this.el('validation').textContent = '';
+      this.syncSwitches();
       if (!shot) return;
       this.el('map').value = p.map;
       this.el('field-etl').hidden = p.sequence !== 'fse';
       this.el('field-t2prime').hidden = p.sequence !== 'gre';
+      this.el('dial-te').setAttribute(
+        'aria-label',
+        p.sequence === 'fse' ? 'Adjust echo spacing' : 'Adjust TE'
+      );
       this.el('label-te').textContent = p.sequence === 'fse' ? 'Spacing · ms' : 'TE · ms';
       this.el('inputs').style.gridTemplateColumns =
         `repeat(${p.sequence === 'se' ? 5 : 6}, minmax(0,1fr))`;
-      if (!editing) for (const key of parameters) this.el(key).value = String(p[key]);
+      const limits = { tr: 4000, te: 200, t1: 3000, t2: 300, flip: 180, etl: 32, t2prime: 200 };
+      for (const key of parameters) {
+        if (!editing) this.el(key).value = String(p[key]);
+        const dial = this.el('dial-' + key);
+        dial.min = key === 'flip' ? 0 : 1;
+        dial.max = Math.max(limits[key], p[key]);
+        if (key === 'te' || key === 'etl')
+          dial.max = Math.min(dial.max, Math.ceil(p.tr / (key === 'te' ? p.etl : p.te)) - 1);
+        if (key === 'tr') dial.min = Math.floor(p.te * p.etl) + 1;
+        dial.value = p[key];
+      }
       const rf =
         p.sequence === 'gre' ? `T2* ${+shot.t2star.toFixed(2)} ms` : `${p.etl} × 180° refocus`;
       this.el('summary').textContent =
@@ -1397,25 +2009,253 @@
     resize(force = false) {
       if (this.destroyed) return;
       const width = this.panel.clientWidth;
-      const rows = width && width < 460 && this.weeks > 30 ? 2 : 1;
-      if (!force && rows === this.rows) return;
+      const rows = !this.options.phantom && width && width < 460 && this.weeks > 30 ? 2 : 1;
+      const ratio = window.devicePixelRatio || 1;
+      if (!force && rows === this.rows && width === this.panelWidth && ratio === this.ratio) return;
+      this.panelWidth = width;
+      this.ratio = ratio;
       this.rows = rows;
       this.columns = rows === 1 ? this.weeks : Math.max(17, Math.ceil(this.weeks / rows));
       // Keep the whole watermark on the first row when the calendar wraps.
       this.isGRI = this.options.watermark ? griMask(this.columns) : null;
-      this.width = LP + this.columns * CONFIG.P + 4;
-      this.height = rows * ROW_HEIGHT;
-      this.canvas.style.maxWidth = `${this.width * 1.3}px`;
+      this.left = this.options.phantom ? 0 : LP;
+      this.top = this.options.phantom ? 0 : TP;
+      this.width = this.left + this.columns * CONFIG.P + (this.options.phantom ? -2 : 4);
+      this.height = this.options.phantom ? CONFIG.P * 7 - 2 : rows * ROW_HEIGHT;
+      this.el('image').style.maxWidth = `${this.width * 1.8}px`;
       this.mx = setupCanvas(this.canvas, this.width, this.height);
+      this.el('dates').innerHTML = this.dateLabels(this.canvas.clientWidth);
+      if (this.dialog) this.layoutZoom();
+      this.traceHeight = Math.min(
+        108,
+        Math.max(76, Math.round((this.kCanvas || this.readout)?.clientWidth / 4.5) || 80)
+      );
+      if (this.kCanvas) {
+        this.kWidth = this.kCanvas.clientWidth || CONFIG.KW;
+        this.kx = setupCanvas(this.kCanvas, this.kWidth, this.traceHeight);
+      }
+      if (this.readout) {
+        this.echoWidth = this.readout.clientWidth || CONFIG.EW;
+        this.ex = setupCanvas(this.readout, this.echoWidth, this.traceHeight);
+      }
       this.tip.hidden = true;
       this.draw();
     }
 
+    dateLabels(cssWidth) {
+      if (this.options.phantom) return '';
+      const labels = [];
+      const scale = cssWidth / this.width;
+      for (let row = 0; row < this.rows; row++) {
+        const top = row * ROW_HEIGHT;
+        if (this.left * scale >= 28) {
+          for (const [day, label] of Object.entries(DAY_LABELS)) {
+            const y = top + this.top + Number(day) * CONFIG.P + CONFIG.HTML_CELL / 2;
+            labels.push(
+              `<span style="top:calc(${(100 * y) / this.height}% - 7px)">${label}</span>`
+            );
+          }
+        }
+        let right = -1;
+        for (const { week, label } of this.monthLabels) {
+          if (Math.floor(week / this.columns) !== row) continue;
+          const x = Math.min((this.left + (week % this.columns) * CONFIG.P) * scale, cssWidth - 26);
+          if (x < right) continue;
+          labels.push(
+            `<span style="left:${Math.round(x)}px;top:calc(${(100 * (top + this.top)) / this.height}% - 16px)">${label}</span>`
+          );
+          right = x + 32;
+        }
+      }
+      return labels.join('');
+    }
+
+    clearPin() {
+      this.pinned = null;
+      this.changes = null;
+      this.el('pin').textContent = 'Pin settings';
+      this.el('swap').hidden = true;
+      this.el('ref').textContent = '';
+    }
+
+    syncSwitches() {
+      for (const item of this.switches || []) {
+        const { select, buttons, bar } = item;
+        for (const button of buttons) {
+          const active = button.value === select.value;
+          button.setAttribute('aria-pressed', String(active));
+          if (active) {
+            bar.style.width = button.offsetWidth + 'px';
+            bar.style.transform = `translateX(${button.offsetLeft}px)`;
+          }
+        }
+      }
+    }
+
+    // Native selects double as the compact, keyboard-friendly mobile controls.
+    buildSwitches(listen) {
+      this.switches = [];
+      for (const [name, key] of [
+        ['sequence', 'Sequence'],
+        ['order', 'Order'],
+      ]) {
+        const select = this.el(name);
+        if (!select.options) continue;
+        const group = document.createElement('div');
+        group.className = 'gri-switch';
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', key);
+        const bar = document.createElement('i');
+        group.append(bar);
+        const buttons = Array.from(select.options, (option) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.value = option.value;
+          b.textContent = option.textContent;
+          listen(b, 'click', () => {
+            if (select.value === b.value) return;
+            select.value = b.value;
+            select.dispatchEvent(new Event('change'));
+          });
+          group.append(b);
+          return b;
+        });
+        const row = document.createElement('div');
+        row.className = 'gri-choice';
+        select.parentElement.before(row);
+        row.append(select.parentElement, group);
+        this.switches.push({ select, buttons, bar });
+      }
+      this.syncSwitches();
+    }
+
+    zoom() {
+      const dialog = document.createElement('dialog');
+      const source = this.canvas;
+      const scroll = document.createElement('div');
+      scroll.className = 'gri-scroll';
+      const large = document.createElement('div');
+      large.className = 'gri-image';
+      large.innerHTML = '<canvas></canvas><div class="gri-dates" aria-hidden="true"></div>';
+      scroll.append(large);
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.textContent = 'Close ×';
+      dialog.setAttribute('aria-label', 'Reconstruction');
+      dialog.className = 'gri-zoom';
+      dialog.append(close, scroll);
+      this.el('card').append(dialog);
+      this.dialog = dialog;
+
+      const moving = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const animate = (reverse) => {
+        if (!moving || !scroll.animate) return;
+        const a = source.getBoundingClientRect(),
+          b = scroll.getBoundingClientRect();
+        const t = `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${a.height / b.height})`;
+        return scroll.animate([{ transform: t }, { transform: 'none' }], {
+          duration: 240,
+          easing: 'ease-in-out',
+          direction: reverse ? 'reverse' : 'normal',
+        });
+      };
+      let opening;
+      const dismiss = () => {
+        if (dialog.closing) return;
+        dialog.closing = true;
+        const end = () => {
+          dialog.close();
+          dialog.remove();
+          this.dialog = null;
+          this.zoomContext = null;
+        };
+        const animation = opening?.playState === 'running' ? opening : animate(true);
+        if (animation && animation === opening) animation.reverse();
+        if (animation) animation.onfinish = end;
+        else end();
+      };
+      dialog.addEventListener('cancel', (e) => {
+        e.preventDefault();
+        dismiss();
+      });
+      dialog.addEventListener('click', dismiss);
+      dialog.style.setProperty(
+        '--zoom-width',
+        Math.max(720, Math.round(source.clientWidth * 1.25)) + 'px'
+      );
+      dialog.showModal();
+      this.layoutZoom();
+      this.drawZoom();
+      scroll.scrollLeft = (scroll.scrollWidth - scroll.clientWidth) / 2;
+      opening = animate(false);
+    }
+    layoutZoom() {
+      const canvas = this.dialog.querySelector('canvas');
+      this.zoomContext = setupCanvas(canvas, this.width, this.height);
+      this.dialog.querySelector('.gri-dates').innerHTML = this.dateLabels(canvas.clientWidth);
+    }
+    drawZoom() {
+      if (this.dialog) this.drawMain(this.frame, this.zoomContext);
+    }
     setupEvents() {
       const listen = (target, event, fn) => {
         target.addEventListener(event, fn);
         this.cleanups.push(() => target.removeEventListener(event, fn));
       };
+      this.buildSwitches(listen);
+      listen(this.el('expand'), 'click', () => this.zoom());
+      listen(this.el('pin'), 'click', () => {
+        if (this.pinned) {
+          this.clearPin();
+          return;
+        }
+        this.pause();
+        this.pinned = { protocol: this.scan.protocol, order: this.options.order };
+        this.el('pin').textContent = 'Unpin';
+        this.el('swap').hidden = false;
+        this.el('swap').textContent = 'Show pinned';
+        const p = this.scan.protocol;
+        const timing = this.scan.shot
+          ? ` · TR ${p.tr} · TE ${p.te} · ${p.flip}° · T1 ${p.t1} · T2 ${p.t2}`
+          : '';
+        this.el('ref').textContent = `Pinned · ${p.label} · ${orders[this.options.order]}${timing}`;
+      });
+      listen(this.el('swap'), 'click', () => {
+        this.pause();
+        const next = this.changes || this.pinned;
+        if (!next) return;
+        const changes = this.changes
+          ? null
+          : { protocol: this.scan.protocol, order: this.options.order };
+        this.orderSelect.value = this.options.order = next.order;
+        this.applyProtocol(next.protocol);
+        this.changes = changes;
+        this.el('swap').textContent = changes ? 'Show changes' : 'Show pinned';
+      });
+      for (const key of parameters)
+        listen(this.el('dial-' + key), 'input', () => {
+          if (this.running) this.pause();
+          this.el(key).value = String(this.el('dial-' + key).value);
+          this.readSettings();
+        });
+      if (this.kCanvas) {
+        const seekColumn = (event) => {
+          const r = this.kCanvas.getBoundingClientRect();
+          const x = ((event.clientX - r.left) / r.width) * this.kWidth;
+          const w = Math.max(
+            0,
+            Math.min(this.weeks - 1, Math.floor(((x - 8) * this.weeks) / (this.kWidth - 16)))
+          );
+          this.seek(this.scan.order.indexOf(w) + 1);
+        };
+        listen(this.kCanvas, 'pointerdown', (e) => {
+          this.kCanvas.setPointerCapture(e.pointerId);
+          seekColumn(e);
+        });
+        listen(this.kCanvas, 'pointermove', (e) => {
+          if (this.kCanvas.hasPointerCapture(e.pointerId)) seekColumn(e);
+        });
+      }
       listen(this.play, 'click', () => (this.running ? this.pause() : this.start()));
       listen(this.el('rescan'), 'click', () => this.rescan());
       listen(this.slider, 'pointerdown', () => this.pause());
@@ -1430,7 +2270,11 @@
       listen(this.el('reset'), 'click', () =>
         this.applyProtocol({ sequence: this.scan.protocol.sequence })
       );
-      for (const key of parameters) listen(this.el(key), 'input', () => this.readSettings());
+      for (const key of parameters)
+        listen(this.el(key), 'input', () => {
+          if (this.running) this.pause();
+          this.readSettings();
+        });
       listen(this.canvas, 'pointermove', (event) => this.inspect(event));
       listen(this.canvas, 'pointerdown', (event) => this.inspect(event));
       listen(this.canvas, 'pointerleave', (event) => {
@@ -1449,21 +2293,28 @@
         }
       });
       if (typeof ResizeObserver !== 'undefined') {
-        const observer = new ResizeObserver(() => this.resize());
+        const observer = new ResizeObserver(() => {
+          this.resize();
+          this.syncSwitches();
+        });
         observer.observe(this.panel);
         this.cleanups.push(() => observer.disconnect());
-      } else if (window.addEventListener) {
-        listen(window, 'resize', () => this.resize());
+      }
+      if (window.addEventListener) {
+        listen(window, 'resize', () => {
+          this.resize(!!this.dialog);
+          this.syncSwitches();
+        });
       }
     }
 
     inspect(event) {
       const box = this.canvas.getBoundingClientRect();
-      const x = ((event.clientX - box.left) * this.width) / box.width - LP;
+      const x = ((event.clientX - box.left) * this.width) / box.width - this.left;
       const y = ((event.clientY - box.top) * this.height) / box.height;
       const row = Math.floor(y / ROW_HEIGHT);
       const col = Math.floor(x / CONFIG.P);
-      const d = Math.floor(((y % ROW_HEIGHT) - TP) / CONFIG.P);
+      const d = Math.floor(((y % ROW_HEIGHT) - this.top) / CONFIG.P);
       this.tip.hidden = true;
       if (col >= 0 && col < this.columns && d >= 0 && d < 7) {
         this.showDate((row * this.columns + col) * 7 + d);
@@ -1477,14 +2328,14 @@
       this.cursor = index;
       const box = this.canvas.getBoundingClientRect();
       const panel = this.panel.getBoundingClientRect();
-      const x = LP + ((w % this.columns) + 0.5) * CONFIG.P;
-      const y = Math.floor(w / this.columns) * ROW_HEIGHT + TP + d * CONFIG.P;
+      const x = this.left + ((w % this.columns) + 0.5) * CONFIG.P;
+      const y = Math.floor(w / this.columns) * ROW_HEIGHT + this.top + d * CONFIG.P;
       const value = this.frame.magnitude[index].toFixed(2);
       const { shot, target } = this.scan;
       const reference = shot
         ? `Full scan ${Math.hypot(target.re[index], target.im[index]).toFixed(2)}\n`
         : '';
-      this.tip.textContent = `Reconstructed |iFFT| ${value}\n${reference}Original: ${cellLabel(this.data, w, d)}`;
+      this.tip.textContent = `Reconstructed |iFFT| ${value}\n${reference}${this.options.phantom ? 'Sample amplitude ' + this.data.counts[w][d] : 'Original: ' + cellLabel(this.data, w, d)}`;
       this.tip.hidden = false;
       const left = box.left - panel.left + (x * box.width) / this.width - this.tip.offsetWidth / 2;
       this.tip.style.left =
@@ -1534,6 +2385,7 @@
       if (this.destroyed) return;
       this.pause();
       this.destroyed = true;
+      this.dialog?.remove();
       this.tip.hidden = true;
       for (const release of this.cleanups) release();
       this.cleanups.length = 0;
@@ -1560,6 +2412,7 @@
       const pe = n ? this.scan.order[n - 1] - Math.floor(this.weeks / 2) : null;
       const frequency = pe == null ? '—' : (pe > 0 ? '+' : '') + pe;
       this.drawMain(frame);
+      this.drawZoom();
       this.displayShot(frame);
       if (!this.tip.hidden) this.showDate(this.cursor);
       if (this.kx) this.drawK(frame, frequency);
@@ -1571,33 +2424,20 @@
       this.previous.disabled = n === 0;
       this.next.disabled = done;
       this.rmse.textContent = frame.error < 1e-10 ? '0' : frame.error.toPrecision(3);
-      if (this.pe) {
-        this.pe.textContent = `${n} / ${this.weeks}`;
+      this.pe.textContent = `${n} / ${this.weeks}`;
+      this.el('track').style.cssText = `--progress:${(100 * n) / this.weeks}%`;
+      if (this.energy) {
         this.energy.textContent = `${(frame.energy * 100).toFixed(1)}%`;
         this.energy.style.color = done ? this.C.green : this.C.accent;
       }
     }
 
-    drawMain(frame) {
+    drawMain(frame, ctx = this.mx) {
       const { P, HTML_CELL } = CONFIG;
-      const ctx = this.mx;
       ctx.clearRect(0, 0, this.width, this.height);
-      ctx.font = '10px ui-monospace,monospace';
-      ctx.fillStyle = this.C.dim;
-      for (let row = 0; row < this.rows; row++) {
-        const top = row * ROW_HEIGHT;
-        for (const [day, label] of Object.entries(DAY_LABELS)) {
-          ctx.fillText(label, 0, top + TP + +day * P + HTML_CELL / 2 + 3);
-        }
-      }
-      for (const { week, label } of this.monthLabels) {
-        const row = Math.floor(week / this.columns);
-        const x = Math.min(LP + (week % this.columns) * P, this.width - 20);
-        ctx.fillText(label, x, row * ROW_HEIGHT + 11);
-      }
       for (let w = 0; w < this.weeks; w++) {
-        const x = LP + (w % this.columns) * P;
-        const top = Math.floor(w / this.columns) * ROW_HEIGHT + TP;
+        const x = this.left + (w % this.columns) * P;
+        const top = Math.floor(w / this.columns) * ROW_HEIGHT + this.top;
         for (let d = 0; d < 7; d++) {
           if (!this.data.dates[w][d]) continue;
           ctx.fillStyle = cellColor(this.scan, frame, this.isGRI, this.C, w, d);
@@ -1607,17 +2447,18 @@
     }
 
     drawK(frame, frequency) {
-      const { KW, KH } = CONFIG;
+      const KW = this.kWidth,
+        KH = this.traceHeight;
       const ctx = this.kx;
       const cw = (KW - 16) / this.weeks,
-        ch = (KH - 30) / 7;
+        ch = (KH - 12) / 7;
       ctx.clearRect(0, 0, KW, KH);
       for (let w = 0; w < this.weeks; w++) {
         for (let d = 0; d < 7; d++) {
           ctx.fillStyle = frame.acquired[w]
             ? mri.kColor(this.scan.kMagnitude[w * 7 + d])
             : this.C.unacq;
-          ctx.fillRect(8 + w * cw, 9 + d * ch, Math.max(cw - 0.25, 0.1), ch - 0.5);
+          ctx.fillRect(8 + w * cw, 6 + d * ch, Math.max(cw - 0.25, 0.1), ch - 0.5);
         }
       }
       // The cursor lives in shifted k-space, never on a calendar week.
@@ -1625,16 +2466,8 @@
         const w = this.scan.order[frame.lines - 1];
         ctx.strokeStyle = this.imaginaryColor;
         ctx.lineWidth = 1.4;
-        ctx.strokeRect(8 + w * cw, 7, cw, ch * 7 + 3);
+        ctx.strokeRect(8 + w * cw, 4, cw, ch * 7 + 3);
       }
-      ctx.fillStyle = this.C.dim;
-      ctx.font = '9px ui-monospace,monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText('−PE', 8, KH - 6);
-      ctx.textAlign = 'center';
-      ctx.fillText('DC', 8 + (Math.floor(this.weeks / 2) + 0.5) * cw, KH - 6);
-      ctx.textAlign = 'right';
-      ctx.fillText('+PE', KW - 8, KH - 6);
       this.kCanvas.setAttribute(
         'aria-label',
         `Centered k-space, ${frame.lines} of ${this.weeks} phase encoding lines. Current PE ${frequency}.`
@@ -1642,12 +2475,14 @@
     }
 
     drawReadout(n, frequency) {
-      const { EW, EH } = CONFIG;
+      const EW = this.echoWidth,
+        EH = this.traceHeight;
       const ctx = this.ex;
-      const { re, im } = mri.readout(this.scan, n);
+      const { re, im, peak } = mri.readout(this.scan, n);
       const x = (i) => 14 + ((EW - 28) * i) / 6;
-      const y = (value) => (EH - 12) / 2 - (value * (EH - 30)) / 2;
-      this.peIndex.textContent = `PE ${frequency}`;
+      const y = (value) => EH / 2 - (value * (EH - 12)) / 2;
+      this.peIndex.textContent =
+        `PE ${frequency}` + (this.scan.shot && n ? ` · |S| ${peak.toPrecision(3)}` : '');
       this.readout.setAttribute(
         'aria-label',
         n
@@ -1663,12 +2498,6 @@
       ctx.moveTo(x(3), y(1));
       ctx.lineTo(x(3), y(-1));
       ctx.stroke();
-      ctx.fillStyle = this.C.dim;
-      ctx.font = '9px ui-monospace,monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('−3', x(0), EH - 6);
-      ctx.fillText('0', x(3), EH - 6);
-      ctx.fillText('+3', x(6), EH - 6);
       if (!n) return;
       for (const [samples, color] of [
         [re, this.C.accent],

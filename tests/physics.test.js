@@ -162,3 +162,24 @@ test('bad sequence, map, timing, flip, echo train and relaxation values fail ear
   ])
     assert.throws(() => mri.createScan([[2]], 'linear', bad), RangeError);
 });
+
+test('FSE echo decay remains visible at fixed k-space gain and in the raw readout peak', () => {
+  const { counts } = calendar.phantom();
+  const scans = [90, 24].map((t2) => mri.createScan(counts, 'centric', { sequence: 'fse', t2 }));
+  const [reference, short] = scans;
+  const n = 52;
+  const bins = scans.map((s) => mri.readout(s, n));
+  assert.ok(bins[0].peak > bins[1].peak);
+  assert.equal(mri.readout(short, 0).peak, 0);
+  for (const scan of scans) {
+    const start = scan.order[n - 1] * scan.height;
+    const values = Array.from({ length: scan.height }, (_, i) =>
+      Math.hypot(scan.spectrum.re[start + i], scan.spectrum.im[start + i])
+    );
+    near(mri.readout(scan, n).peak, Math.max(...values));
+    values.forEach((v, i) =>
+      near(scan.kMagnitude[start + i], Math.log1p(v) / Math.log1p(scan.total))
+    );
+  }
+  assert.ok(Math.max(...reference.kMagnitude) > Math.max(...short.kMagnitude));
+});

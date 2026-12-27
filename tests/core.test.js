@@ -105,7 +105,9 @@ function browser({ fetch, width = 620, reduceMotion = false } = {}) {
       fill() {
         paint.push(this.fillStyle);
       },
-      fillText() {},
+      fillText() {
+        assert.fail('Chart labels should be native text at every scale');
+      },
       fillRect(x, y) {
         rectangles.push({ x, y, color: this.fillStyle });
       },
@@ -392,7 +394,11 @@ test('transport changes true frequency masks, image pixels and the measured comp
   const points = scanner.readout.rectangles;
   assert.equal(points.length, 14);
   for (const [i, sample] of [...readout.re, ...readout.im].entries()) {
-    assert.ok(Math.abs(points[i].y + 1.7 - (42 - 33 * sample)) < 1e-10);
+    assert.ok(
+      Math.abs(
+        points[i].y + 1.7 - (scanner.traceHeight / 2 - ((scanner.traceHeight - 12) / 2) * sample)
+      ) < 1e-10
+    );
   }
   previous.emit('click');
   assert.deepEqual(scanner.canvas.paint, first);
@@ -418,4 +424,52 @@ test('transport changes true frequency masks, image pixels and the measured comp
   assert.equal(scanner.frame.lines, 26);
   assert.equal(scanner.scan.order[0], 0);
   scanner.destroy();
+});
+
+test('pinned settings compare the same acquired lines, including ideal FFT', async () => {
+  const page = browser();
+  const s = await page.GRI.init({
+    container: '#scanner',
+    data: calendar.phantom(),
+    phantom: true,
+    protocol: { sequence: 'fse' },
+  });
+  s.seek(17);
+  const a = Array.from(s.frame.magnitude);
+  s.el('pin').emit('click');
+  s.el('dial-t2').value = '24';
+  s.el('dial-t2').emit('input');
+  assert.equal(s.scan.protocol.t2, 24);
+  assert.notDeepEqual(Array.from(s.frame.magnitude), a);
+  s.setProtocol({ sequence: 'ideal' });
+  s.el('swap').emit('click');
+  assert.deepEqual(Array.from(s.frame.magnitude), a);
+  assert.equal(s.frame.lines, 17);
+  s.el('swap').emit('click');
+  assert.equal(s.scan.protocol.sequence, 'ideal');
+  s.setData(calendar.sample());
+  assert.equal(s.options.phantom, false);
+  assert.equal(s.el('unit').textContent, 'contributions');
+  assert.equal(s.pinned, null);
+  assert.match(s.el('dates').innerHTML, /Jun/);
+});
+
+test('retina plots resize within a breakpoint while labels remain native text', async () => {
+  const page = browser({ width: 740 });
+  const scanner = await page.GRI.init({ container: '#scanner', data: calendar.sample() });
+  scanner.seek(22);
+  const { canvas, kCanvas, readout, panel } = scanner;
+  assert.equal(canvas.width, 1480);
+  assert.match(scanner.el('dates').innerHTML, />Jun</);
+  assert.match(scanner.el('dates').innerHTML, />Wed</);
+  panel.clientWidth = canvas.clientWidth = 820;
+  kCanvas.clientWidth = readout.clientWidth = 385;
+  scanner.resize();
+  assert.equal(canvas.width, 1640);
+  assert.equal(kCanvas.width, 770);
+  assert.equal(readout.width, 770);
+  assert.equal(readout.height, 2 * scanner.traceHeight);
+  assert.equal(scanner.frame.lines, 22);
+  assert.equal(scanner.rows, 1);
+  assert.ok(!scanner.el('dates').innerHTML.includes('NaN'));
 });

@@ -55,6 +55,7 @@ function generateHTML(
     order = 'centric',
     protocol,
     watermark = false,
+    phantom = false,
   } = {}
 ) {
   const core = fs
@@ -69,10 +70,20 @@ function generateHTML(
     order,
     protocol: GRI.mri.protocol(protocol),
     watermark,
+    phantom,
     // Only persist the source. The browser computes k-space from these counts.
     data: { counts, dates, grid },
   }).replaceAll('<', '\\u003c');
   const colors = GRI.THEMES[theme];
+  const dir = path.join(__dirname, '../../fonts');
+  const licenses = [];
+  const fonts = fs
+    .readFileSync(path.join(dir, 'type.css'), 'utf8')
+    .replace(/url\(["']?([\w-]+)\.woff2["']?\)/g, (_, name) => {
+      licenses.push(fs.readFileSync(path.join(dir, name + '-LICENSE.txt'), 'utf8'));
+      const font = fs.readFileSync(path.join(dir, name + '.woff2')).toString('base64');
+      return `url(data:font/woff2;base64,${font})`;
+    });
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -80,8 +91,10 @@ function generateHTML(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GitHub Resonance Imaging</title>
 <style>
-  body { margin: 0; padding: 0 8px; background: ${colors.bg}; color: ${colors.text}; }
-  #gri { max-width: 640px; margin: auto; }
+  /* ${licenses.join('\n')} */
+  ${fonts}
+  body { margin: 0; padding: 28px 18px; background: ${colors.bg}; color: ${colors.text}; }
+  #gri { max-width: 880px; margin: auto; }
 </style>
 </head>
 <body>

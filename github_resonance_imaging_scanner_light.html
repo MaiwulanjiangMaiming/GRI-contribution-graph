@@ -3,34 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GRI · Simulated contributions</title>
+    <title>GRI · GRI sample</title>
+    <link rel="stylesheet" href="fonts/type.css" />
     <style>
       body {
         margin: 0 auto;
-        max-width: 720px;
-        background: #f6f8fa;
-        color: #536576;
+        max-width: 880px;
+        padding: 16px;
+        background: #f3f1ec;
+        color: #5c625f;
         font:
-          14px/1.5 -apple-system,
+          14px/1.5 Outfit,
           BlinkMacSystemFont,
           'Segoe UI',
           sans-serif;
       }
       p {
-        margin: 12px;
+        margin: 0 0 24px;
       }
     </style>
   </head>
   <body>
     <main>
-      <p>Simulated contributions</p>
+      <p>GRI sample</p>
       <div id="scanner-wrapper"></div>
       <noscript>Enable JavaScript to run the scanner.</noscript>
     </main>
     <script src="packages/core/gri-core.js"></script>
     <script src="demo-core.js"></script>
     <script>
-      GRIDemo.init({ theme: 'light', data: 'fake' }).catch(GRIDemo.showError);
+      GRIDemo.init({ theme: 'light', data: 'phantom', protocol: { sequence: 'fse' } }).catch(
+        GRIDemo.showError
+      );
     </script>
   </body>
 </html>

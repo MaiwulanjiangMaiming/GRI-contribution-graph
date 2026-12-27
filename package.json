@@ -28,6 +28,7 @@
   },
   "files": [
     "dist/",
+    "fonts/",
     "packages/",
     "action.yml",
     "README.md"

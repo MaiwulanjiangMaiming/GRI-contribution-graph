@@ -19,10 +19,11 @@ function generateSVG(
     protocol,
     watermark = false,
     animated = true,
+    phantom = false,
   } = {}
 ) {
   const C = THEMES[theme];
-  const imag = theme === 'dark' ? '#f4ad6d' : '#b25417';
+  const imag = C.im;
   const days = dates.flat().filter(Boolean);
   if (!days.length) throw new Error('Cannot render a calendar without dates');
   const scan = mri.createScan(counts, order, protocol);
@@ -72,9 +73,11 @@ function generateSVG(
 
   const text = (x, y, label, fill = C.text, size = 12, extra = '') =>
     `<text x="${x}" y="${y}" fill="${fill}" font-size="${size}" ${extra}>${label}</text>`;
-  const panel = (x, y, w, h, r, fill = C.canvasBg) =>
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${C.border}"/>`;
-  const endAligned = 'text-anchor="end" font-weight="600"';
+  const serif = 'font-family="Newsreader,Georgia,serif" font-weight="600"';
+  const mono = 'font-family="JetBrains Mono,Menlo,monospace"';
+  const endAligned = mono + ' text-anchor="end" font-weight="500"';
+  const subject = phantom ? 'GRI sample' : `@${escapeXML(username)}`;
+  const units = phantom ? 'sample units' : 'contributions';
 
   const params = [
     ['Matrix', `${weeks}×${samples}`],
@@ -83,15 +86,9 @@ function generateSVG(
     ['Order', order],
     ['Readout', `${samples} samples`],
   ];
-  let chipX = 26;
-  const chips = params.map(([key, value]) => {
-    const width = Math.round((key.length + value.length + 1) * 6.1) + 16;
-    const label = `${key} <tspan fill="${C.accent}" font-weight="600">${value}</tspan>`;
-    const markup =
-      panel(chipX, 58, width, 19, 6, C.panelBg) + text(chipX + 8, 71.5, label, C.textSecondary, 10);
-    chipX += width + 6;
-    return markup;
-  });
+  const metadata = params
+    .map(([key, value]) => `${key} <tspan fill="${C.text}" ${mono}>${value}</tspan>`)
+    .join('   ·   ');
 
   const left = 65;
   const pitch = Math.min(10, 540 / weeks);
@@ -113,7 +110,9 @@ function generateSVG(
     for (let d = 0; d < samples; d++) {
       if (!dates[w][d]) continue;
       const count = counts[w][d];
-      const tooltip = `Original: ${count} contribution${count === 1 ? '' : 's'} on ${dates[w][d]}`;
+      const tooltip = phantom
+        ? `Sample amplitude ${count}`
+        : `Original: ${count} contribution${count === 1 ? '' : 's'} on ${dates[w][d]}`;
       const colors = frames.map((frame) =>
         frame.lines === weeks && mask && mask[w][d]
           ? C.gri[4]
@@ -174,8 +173,8 @@ function generateSVG(
     return visible(
       lines,
       lines + 1,
-      text(602, 109, `RMSE ${rmse}`, C.textSecondary, 10, 'text-anchor="end"') +
-        text(264, 236, `PE ${pe}`, C.dim, 10) +
+      text(616, 107, `RMSE ${rmse}`, C.textSecondary, 11, endAligned) +
+        text(280, 236, `PE ${pe}`, C.dim, 11, mono) +
         text(604, 253, `${lines} / ${weeks}`, C.text, 12, endAligned) +
         text(604, 290, `${(energy * 100).toFixed(1)}%`, energyColor, 12, endAligned) +
         (shot
@@ -190,8 +189,7 @@ function generateSVG(
     );
   });
 
-  const user = escapeXML(username);
-  const range = `${days[0]} – ${days.at(-1)}`;
+  const range = phantom ? 'Synthetic signal' : `${days[0]} – ${days.at(-1)}`;
   let details = '';
   if (shot) {
     const contrast = p.sequence === 'gre' ? `T2* ${fixed(shot.t2star)}` : `${p.etl}×180°`;
@@ -214,52 +212,43 @@ function generateSVG(
       `<path d="M26 415H616" stroke="${C.border}"/>`;
   }
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 644 ${height}" width="644" height="${height}" role="img" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">
-  <title>GitHub Resonance Imaging · @${user} · ${total} contributions</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 644 ${height}" width="644" height="${height}" role="img" font-family="Outfit,Helvetica,Arial,sans-serif">
+  <title>GitHub Resonance Imaging · ${subject} · ${total} ${units}</title>
   <desc>${range}. Each k-space line acquired in ${order} order updates the calendar using a zero-filled inverse FFT. Energy is the fraction of spectral energy acquired. Both readout components share one scale per line.</desc>
   <rect width="644" height="${height}" fill="${C.bg}"/>
-  ${panel(2, 2, 640, height - 4, 16, C.bg)}
-  <g transform="translate(26,22) scale(0.8333)" stroke="${C.accent}" stroke-width="2" fill="none">
-    <circle cx="12" cy="12" r="10"/>
-    <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>
-  </g>
-  ${text(56, 37, `GitHub Resonance Imaging <tspan fill="${C.accent}" font-weight="600">(GRI)</tspan>`, C.text, 14)}
-  ${panel(492, 22, 124, 22, 11, C.panelBg)}
-  <circle cx="505" cy="33" r="3" fill="${C.accent}"/>
-  ${visible(0, weeks, text(514, 37, 'ACQUIRING', C.accent, 11))}
-  ${visible(weeks, weeks + 1, text(514, 37, 'SCAN COMPLETE', C.green, 11))}
-  ${chips.join('\n')}
-  ${panel(26, 93, 590, 119, 12)}
-  ${text(41, 109, 'Reconstruction · |iFFT|', C.textSecondary, 10)}
+  ${text(26, 39, 'GitHub Resonance Imaging', C.text, 25, serif)}
+  <circle cx="501" cy="33" r="3" fill="${C.accent}"/>
+  ${visible(0, weeks, text(512, 37, 'ACQUIRING', C.accent, 11, mono))}
+  ${visible(weeks, weeks + 1, text(512, 37, 'SCAN COMPLETE', C.green, 11, mono))}
+  ${text(26, 65, metadata, C.dim, 12)}
+  <path d="M26 81H616" stroke="${C.border}"/>
+  ${text(26, 107, 'Reconstruction · |iFFT|', C.text, 16, serif)}
   ${labels.join('\n')}
   ${cells.join('\n')}
-  ${panel(26, 241, 170, 98, 8)}
-  ${text(28, 236, 'k-space · log(1+|K|)', C.dim, 10)}
+  ${text(26, 236, 'k-space · log(1+|K|)', C.text, 14, serif)}
   <rect x="35" y="253" width="152" height="64" fill="${C.unacq}"/>
   ${spectrum.join('\n')}
   ${highlight}
-  ${text(35, 331, '−PE', C.dim, 9)}
-  ${text(fixed(kX(dc) + kPitch / 2), 331, 'DC', C.dim, 9, 'text-anchor="middle"')}
-  ${text(187, 331, '+PE', C.dim, 9, 'text-anchor="end"')}
-  ${panel(208, 241, 198, 98, 8)}
-  ${text(210, 236, 'Readout', C.dim, 10)}
+  ${text(35, 333, '−PE', C.dim, 11)}
+  ${text(fixed(kX(dc) + kPitch / 2), 333, 'DC', C.dim, 11, 'text-anchor="middle"')}
+  ${text(187, 333, '+PE', C.dim, 11, 'text-anchor="end"')}
+  ${text(210, 236, 'Readout', C.text, 14, serif)}
   ${text(365, 236, 'Re', C.accent, 10)}
   ${text(389, 236, 'Im', imag, 10)}
   <path d="M307 253V317M220 285H394" fill="none" stroke="${C.echoAxis}" stroke-dasharray="3 3"/>
-  ${text(220, 331, '-3', C.dim, 9)}
-  ${text(307, 331, '0', C.dim, 9, 'text-anchor="middle"')}
-  ${text(394, 331, '+3', C.dim, 9, 'text-anchor="end"')}
+  ${text(220, 333, '-3', C.dim, 11)}
+  ${text(307, 333, '0', C.dim, 11, 'text-anchor="middle"')}
+  ${text(394, 333, '+3', C.dim, 11, 'text-anchor="end"')}
   ${plots}
-  ${panel(418, 226, 198, 122, 10, C.panelBg)}
   ${text(432, 253, 'PE lines', C.dim)}
   ${text(432, 290, 'Energy', C.dim)}
-  ${text(432, 326, 'Contributions', C.dim)}
+  ${text(432, 326, phantom ? 'Sample units' : 'Contributions', C.dim)}
   ${text(604, 326, total, C.green, 12, endAligned)}
   <path d="M432 268H604M432 304H604" stroke="${C.border}"/>
   ${counters.join('\n')}
   <path d="M26 363H616" stroke="${C.border}"/>
   ${details}
-  ${text(26, height - 24, `@${user}`, C.accent, 12, 'font-weight="600"')}
+  ${text(26, height - 24, subject, C.accent, 12, 'font-weight="600"')}
   ${text(616, height - 24, range, C.textSecondary, 11, 'text-anchor="end"')}
 </svg>`;
 }

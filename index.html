@@ -1,375 +1,565 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GitHub Resonance Imaging (GRI)</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>GitHub Resonance Imaging · GRI</title>
     <meta
       name="description"
-      content="Reconstruct your GitHub contribution calendar from a 2D Fourier transform, one k-space line at a time."
+      content="I put my GitHub contributions through an MRI scanner. Try a different pulse sequence, or scan your own calendar."
     />
+    <link rel="stylesheet" href="fonts/type.css" />
     <style>
       :root {
         color-scheme: dark;
-        --bg: #0d1117;
-        --surface: #161b22;
-        --border: #303c49;
-        --text: #e1e8ef;
-        --muted: #a1afbd;
-        --accent: #45e0d8;
-        --error: #ff958f;
+        --bg: #101314;
+        --paper: #1b1f20;
+        --text: #e7ebea;
+        --muted: #a1abaa;
+        --green: #68cebb;
+        --accent: #56c7b4;
+        --line: #2b3232;
+        --ink: #dda37a;
       }
       :root.light {
-        --bg: #f6f8fa;
-        --surface: #fff;
-        --border: #cbd5df;
-        --text: #1e293b;
-        --muted: #536576;
-        --accent: #066a7b;
-        --error: #a92e26;
+        color-scheme: light;
+        --bg: #f3f1ec;
+        --paper: #f8f7f2;
+        --text: #282b29;
+        --muted: #5c625f;
+        --green: #116c5c;
+        --accent: #147866;
+        --line: #dedcd4;
+        --ink: #9d502f;
       }
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0;
-        background: var(--bg);
         color: var(--text);
+        background: var(--bg);
         font:
-          15px/1.5 -apple-system,
-          BlinkMacSystemFont,
-          'Segoe UI',
+          16px/1.55 Outfit,
+          Arial,
           sans-serif;
         overflow-wrap: anywhere;
       }
-      header,
-      main {
-        width: min(720px, 100% - 32px);
-        margin: auto;
+      ::selection {
+        background: color-mix(in srgb, var(--accent) 24%, transparent);
       }
-      header,
-      .row,
-      form,
-      .tabs,
-      label {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-      header,
-      .row {
-        justify-content: space-between;
-      }
-      header {
-        padding: 20px 0;
-        border-bottom: 1px solid var(--border);
-      }
-      header a {
-        flex-shrink: 0;
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        line-height: 1.25;
-        font-size: 17px;
-        font-weight: 650;
-      }
-      .brand svg {
-        flex-shrink: 0;
-        color: var(--accent);
+      a,
+      button,
+      summary {
+        touch-action: manipulation;
+        cursor: pointer;
+        color: var(--green);
+        transition:
+          color 0.15s,
+          background-color 0.15s;
       }
       a {
-        color: var(--accent);
-        text-underline-offset: 3px;
+        text-underline-offset: 4px;
+        text-decoration-thickness: 1px;
       }
-      main {
-        padding: 28px 0 40px;
-      }
-      h1,
-      h2,
-      p {
-        margin: 0;
-      }
-      h1 {
-        font-size: clamp(24px, 5vw, 30px);
-        line-height: 1.25;
-        letter-spacing: -0.025em;
-      }
-      h2 {
-        font-size: 20px;
-      }
-      p {
-        color: var(--muted);
-      }
-      h1 + p,
-      h2 + p {
-        margin-top: 6px;
-      }
-      .guide {
-        margin: 12px 0 24px;
-        font-size: 14px;
-      }
-      .guide p {
-        margin-top: 8px;
-      }
-      form {
-        margin: 10px 0 6px;
-      }
-      input,
-      button {
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        background: var(--surface);
-        color: var(--text);
-        padding: 9px 14px;
-        font: inherit;
-        min-height: 42px;
-      }
+      button,
       input {
-        min-width: 0;
-        font-size: 16px;
+        font: inherit;
+        color: inherit;
+        border: 0;
+        padding: 0;
+        background: transparent;
       }
-      input::placeholder {
-        color: var(--muted);
-      }
-      button {
-        cursor: pointer;
-        font-weight: 550;
+      a:hover,
+      button:hover,
+      summary:hover {
+        color: var(--accent);
       }
       button:disabled {
-        opacity: 0.65;
         cursor: default;
-      }
-      button:not(:disabled):hover {
-        border-color: var(--accent);
+        opacity: 0.55;
       }
       :focus-visible {
         outline: 2px solid var(--accent);
-        outline-offset: 3px;
+        outline-offset: 4px;
       }
-      #username-input {
-        flex: 1;
+      body > header {
+        border-bottom: 1px solid var(--line);
       }
-      #load {
-        color: var(--bg);
-        background: var(--accent);
-        border-color: var(--accent);
-        min-width: 90px;
+      .mast,
+      .row,
+      .tabs,
+      .brand,
+      #load-user,
+      .source {
+        display: flex;
+        align-items: center;
+        gap: 14px;
       }
-      #load:hover {
-        filter: brightness(0.94);
+      .mast {
+        width: min(1056px, 100% - 64px);
+        margin: auto;
+        height: 65px;
+        font-size: 15px;
       }
-      .note,
-      #status-msg,
-      #copy-status {
-        font-size: 13px;
+      .mast a {
+        text-decoration: none;
+        color: var(--muted);
       }
-      details.note {
-        margin-top: 6px;
+      .mast a:hover {
+        color: var(--green);
       }
-      summary {
-        width: fit-content;
-        cursor: pointer;
-        color: var(--accent);
+      .brand {
+        color: var(--green);
+        font:
+          600 23px Newsreader,
+          Georgia,
+          serif;
+        letter-spacing: -0.04em;
+        gap: 8px;
+        margin-right: auto;
       }
-      #token-input {
-        margin: 8px 0 4px;
-        width: 100%;
-      }
-      #status-msg {
-        color: var(--error);
-        margin-top: 4px;
-      }
-      .row {
-        flex-wrap: wrap;
-        margin: 18px 0 10px;
-      }
-      #data-source {
-        font-weight: 550;
+      .brand svg {
+        margin-top: -5px;
       }
       .tabs {
-        gap: 3px;
-        border-radius: 10px;
+        position: relative;
+        gap: 0;
         padding: 3px;
-        background: var(--surface);
-        border: 1px solid var(--border);
+        background: var(--paper);
+        border-radius: 40px;
+        isolation: isolate;
+      }
+      .tabs:before {
+        position: absolute;
+        content: '';
+        border-radius: 50%;
+        width: 29px;
+        height: 29px;
+        background: color-mix(in srgb, var(--green) 12%, transparent);
+        transform: translateX(100%);
+        transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+        z-index: -1;
+      }
+      .tabs:has([data-theme='light'][aria-pressed='true']):before {
+        transform: translateX(0);
+      }
+      .tabs:has([data-theme='dark'][aria-pressed='true']):before {
+        transform: translateX(200%);
       }
       .tabs button {
+        display: grid;
+        place-items: center;
+        width: 29px;
+        height: 29px;
         color: var(--muted);
-        border: 0;
-        font-size: 14px;
-        min-height: 34px;
-        padding: 6px 14px;
       }
+      .tabs button:hover,
       .tabs [aria-pressed='true'] {
-        color: var(--accent);
-        background: var(--bg);
+        color: var(--green);
       }
-      .profile {
-        margin-top: 30px;
+      .tabs svg,
+      #copy svg {
+        width: 16px;
+        height: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.6;
       }
-      label {
-        flex: 1;
+      main {
+        max-width: 880px;
+        width: calc(100% - 64px);
+        margin: auto;
+        padding: clamp(38px, 5vw, 64px) 0 70px;
+      }
+      h1 {
+        font:
+          600 clamp(34px, 4.7vw, 48px)/1.08 Newsreader,
+          Georgia,
+          serif;
+        letter-spacing: -0.04em;
+        margin: 0 0 6px;
+        text-wrap: balance;
+      }
+      h1 span {
+        color: var(--green);
+      }
+      p {
+        color: var(--muted);
+        margin: 0;
+      }
+      .intro {
+        font-size: 17px;
+      }
+      .source {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin: 26px 0 0;
+        padding-block: 7px 14px;
+        border-bottom: 1px solid var(--line);
         font-size: 14px;
       }
-      #output-branch {
-        width: 7.8em;
-        padding-inline: 10px;
+      #data-source {
+        color: var(--muted);
+      }
+      #choose {
+        color: var(--green);
+        font-weight: 500;
+        min-height: 32px;
+      }
+      #choose:after {
+        content: '↓';
+        display: inline-block;
+        margin-left: 7px;
+        transition: transform 0.24s;
+      }
+      #choose[aria-expanded='true']:after {
+        transform: rotate(180deg);
+      }
+      #source-form {
+        padding: 18px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      #load-user {
+        max-width: 490px;
+      }
+      #source-form input,
+      .row input {
+        min-width: 0;
+        width: 100%;
+        font-size: 16px;
+        border-bottom: 1px solid var(--muted);
+        padding: 6px 0;
+      }
+      #load {
+        border-radius: 6px;
+        color: var(--bg);
+        background: var(--green);
+        padding: 7px 17px;
+        white-space: nowrap;
+      }
+      #load:hover {
+        background: var(--accent);
+      }
+      #token-input {
+        max-width: 420px;
+        display: block;
+      }
+      #status-msg,
+      #copy-status {
+        color: var(--ink);
+        font-size: 14px;
+      }
+      #scanner-wrapper {
+        margin: 26px 0 36px;
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding: 16px 0;
+      }
+      summary {
+        list-style: none;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font:
+          500 21px/1.4 Newsreader,
+          Georgia,
+          serif;
+        letter-spacing: -0.02em;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary:after {
+        content: '+';
+        display: inline-block;
+        color: var(--green);
+        font:
+          300 21px Outfit,
+          sans-serif;
+        transition: transform 0.24s;
+      }
+      details[open] > summary:after {
+        transform: rotate(45deg);
+      }
+      details p {
+        max-width: 70ch;
+        margin: 12px 0;
+      }
+      .note,
+      .note summary {
+        font:
+          14px/1.55 Outfit,
+          sans-serif;
+        color: var(--muted);
+        letter-spacing: 0;
+      }
+      .note {
+        padding: 5px 0;
+        border: 0;
+      }
+      .note summary {
+        justify-content: start;
+        gap: 8px;
+        color: var(--green);
+      }
+      .row {
+        justify-content: space-between;
+      }
+      .row label {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .row input {
+        max-width: 10em;
       }
       pre {
-        white-space: pre-wrap;
-        border: 1px solid var(--border);
-        border-radius: 12px;
-        background: var(--surface);
-        color: var(--muted);
-        padding: 14px;
-        margin: 10px 0 0;
         font:
-          13px/1.6 ui-monospace,
-          Menlo,
+          12px/1.6 'JetBrains Mono',
           monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: var(--paper);
+        padding: 18px;
       }
-      @media (max-width: 420px) {
-        header,
-        main {
-          width: calc(100% - 24px);
+      #copy {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--green);
+      }
+      #copy .check,
+      #copy.done .sheets {
+        display: none;
+      }
+      #copy.done .check {
+        display: block;
+      }
+      #copy-status {
+        color: var(--green);
+      }
+      @media (max-width: 590px) {
+        main,
+        .mast {
+          width: calc(100% - 36px);
         }
-        header {
-          padding: 15px 0;
+        .source {
+          margin-top: 18px;
+          gap: 4px 10px;
+          font-size: 13px;
         }
-        .brand {
-          font-size: 15px;
+        .intro {
+          font-size: 16px;
         }
-        main {
-          padding-top: 20px;
+        .mast {
+          height: 57px;
         }
-        form,
-        label {
-          gap: 6px;
+        .row {
+          flex-wrap: wrap;
         }
-        input,
-        button {
-          padding-inline: 10px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        details[open] > *:not(summary),
+        #source-form:not([hidden]),
+        #copy.done .check {
+          animation: appear 0.18s ease-out;
         }
-        #output-branch {
-          width: 7em;
+        @keyframes appear {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+        .theme-atmosphere {
+          position: fixed;
+          inset: 0;
+          pointer-events: none;
+          z-index: 50;
+          animation: sunrise 0.82s ease-out forwards;
+          background: #ffe4ad44;
+        }
+        .theme-atmosphere.night {
+          background: #07122366;
+          animation-name: nightfall;
+        }
+        @keyframes sunrise {
+          from {
+            clip-path: circle(0% at var(--tx) var(--ty));
+          }
+          to {
+            clip-path: circle(140% at var(--tx) var(--ty));
+            opacity: 0;
+          }
+        }
+        @keyframes nightfall {
+          from {
+            clip-path: inset(0 0 100%);
+          }
+          to {
+            clip-path: inset(0);
+            opacity: 0;
+          }
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
         }
       }
     </style>
   </head>
   <body>
     <header>
-      <div class="brand">
-        <svg
-          width="30"
-          height="30"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="10" />
-          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20" />
-        </svg>
-        <span>GitHub Resonance Imaging (GRI)</span>
+      <div class="mast">
+        <div class="brand">
+          <svg
+            viewBox="0 0 44 26"
+            width="40"
+            height="24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M1 13h4c4 0 4-6 7 0s4 11 7 0 4-17 7 0 5 6 7 0 5 0 6 0h4" /></svg
+          >GRI
+        </div>
+        <a href="https://github.com/MaiwulanjiangMaiming/GRI-contribution-graph">GitHub ↗</a>
+        <div class="tabs" role="group" aria-label="Appearance">
+          <button data-theme="light" aria-label="Light" title="Light">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5"
+              />
+            </svg>
+          </button>
+          <button data-theme="auto" aria-label="Follow system" title="Follow system">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="13" rx="2" />
+              <path d="M12 17v3m-4 0h8" />
+            </svg>
+          </button>
+          <button data-theme="dark" aria-label="Dark" title="Dark">
+            <svg viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" /></svg>
+          </button>
+        </div>
       </div>
-      <a href="https://github.com/MaiwulanjiangMaiming/GRI-contribution-graph">GitHub</a>
     </header>
     <main>
-      <h1>Reconstruct your GitHub contributions</h1>
-      <p>
-        Choose a pulse sequence and drag the slider to collect k-space lines. Try the saved calendar
-        or <a href="#load-calendar">load your own</a>.
-      </p>
-      <div class="row">
-        <span id="data-source" role="status">Saved calendar · Sep 2025 – Sep 2026</span>
-        <div class="tabs" role="group" aria-label="Color theme">
-          <button type="button" data-theme="dark" aria-pressed="true">Dark</button>
-          <button type="button" data-theme="light" aria-pressed="false">Light</button>
-        </div>
+      <h1>GitHub Resonance Imaging<span>.</span></h1>
+      <p class="intro">I put my GitHub contributions through an MRI scanner.</p>
+      <div class="source">
+        <span id="data-source" role="status">GRI sample</span
+        ><button type="button" id="choose" aria-expanded="false" aria-controls="source-form">
+          Scan your calendar
+        </button>
+      </div>
+      <div id="source-form" hidden>
+        <form id="load-user">
+          <input
+            id="username-input"
+            type="text"
+            aria-label="GitHub username"
+            placeholder="GitHub username"
+            autocapitalize="none"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="39"
+            required
+          />
+          <button type="submit" id="load">Load</button>
+        </form>
+        <p class="note">
+          Public lookups send your username to github-contributions-api.jogruber.de.
+        </p>
+        <details class="note">
+          <summary>Use GitHub GraphQL directly</summary>
+          <input
+            type="password"
+            id="token-input"
+            form="load-user"
+            aria-label="Optional GitHub token"
+            placeholder="GitHub token (optional)"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <p>With a token, Load sends your request only to api.github.com and clears this field.</p>
+        </details>
+        <p id="status-msg" role="alert"></p>
       </div>
       <div id="scanner-wrapper"></div>
       <noscript>Enable JavaScript to run the scanner.</noscript>
       <details class="guide">
         <summary>How to read the scan</summary>
         <p>
-          Each daily count sets the equilibrium magnetization. The RF flip creates transverse
-          signal. T1 controls how quickly longitudinal magnetization returns, and T2 controls how
-          quickly transverse signal fades. The charts show one simulated repetition.
+          The opening scan uses a synthetic pattern. Choose Scan your calendar to replace it with
+          your GitHub activity.
         </p>
         <p>
-          <strong>Spin echo</strong> uses a 180° refocusing pulse.
-          <strong>Spoiled GRE</strong> includes extra dephasing (T2′).
-          <strong>Fast spin echo</strong> acquires several lines per excitation. Switch from Centric
-          to Linear or Interleaved and watch which echo reaches the center of k-space. That choice
-          can change the final image.
+          Try fast spin echo. Pause on line four, then shorten T2. The fourth echo fades more than
+          the first. Watch how that changes the frequencies in k-space and the detail in the
+          calendar.
         </p>
         <p>
-          Each echo contributes seven complex Fourier samples to a line. The inverse FFT uses all
-          lines collected so far. <strong>Energy</strong> is the share of spectral energy collected.
-          <strong>RMSE</strong> compares the image with a complete scan at the same settings. Try
-          <strong>Ideal FFT</strong> to recover the original counts. Hover or tap a day to inspect
-          it.
+          Each count sets the equilibrium magnetization. An RF pulse tips it into the transverse
+          plane. T1 controls longitudinal recovery, T2 controls transverse decay. The two plots
+          cover the echo window and a full repetition.
+        </p>
+        <p>
+          Spin echo refocuses with a 180° pulse. Spoiled GRE includes extra dephasing. Fast spin
+          echo reads several lines per excitation. Switching the order changes which echo reaches
+          the center of k-space.
+        </p>
+        <p>
+          Each line adds seven complex Fourier samples. Readout scales the real and imaginary
+          components together. |S| shows the peak magnitude of that line before scaling. Energy
+          measures the fraction of the spectrum’s energy acquired. RMSE compares the current
+          reconstruction with the complete scan at the same settings. Ideal FFT restores the
+          original counts. Select a day to compare values.
         </p>
       </details>
-      <h2 id="load-calendar">Load a GitHub calendar</h2>
-      <form id="load-user">
-        <input
-          id="username-input"
-          type="text"
-          aria-label="GitHub username"
-          placeholder="GitHub username"
-          spellcheck="false"
-          autocapitalize="none"
-          autocomplete="off"
-          maxlength="39"
-          required
-        />
-        <button type="submit" id="load">Load</button>
-      </form>
-      <p class="note">Public lookups send the username to github-contributions-api.jogruber.de.</p>
-      <details class="note">
-        <summary>Use GitHub GraphQL directly</summary>
-        <input
-          type="password"
-          id="token-input"
-          form="load-user"
-          aria-label="Optional GitHub token"
-          placeholder="GitHub token (optional)"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <p>With a token, Load sends the request only to api.github.com and clears this field.</p>
-      </details>
-      <p id="status-msg" role="alert"></p>
-      <section class="profile">
-        <h2>Add to your profile README</h2>
+      <details class="profile">
+        <summary>Add to your profile README</summary>
         <p>
-          Enter your username above, then
+          Enter your username under
+          <button type="button" id="open-source">Scan your calendar</button> and
           <a
             href="https://github.com/MaiwulanjiangMaiming/GRI-contribution-graph#use-in-your-own-readme"
             >set up the GitHub Action</a
           >
-          in your profile repository. Match the branch below to your workflow and paste the snippet
-          into your README.
+          in your profile repository. Match the branch to your workflow.
         </p>
         <div class="row">
           <label
-            >Output branch
-            <input
-              type="text"
+            >Output branch<input
               id="output-branch"
               value="output"
               autocapitalize="none"
               spellcheck="false"
           /></label>
-          <button type="button" id="copy">Copy</button>
+          <button type="button" id="copy">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <g class="sheets">
+                <rect x="8" y="8" width="13" height="13" rx="2" />
+                <path d="M16 5V3H3v13h2" />
+              </g>
+              <path class="check" d="m3 13 6 6L21 5" /></svg
+            >Copy
+          </button>
         </div>
         <p id="copy-status" role="status"></p>
         <pre><code id="embed-code"></code></pre>
-      </section>
+      </details>
     </main>
     <script src="packages/core/gri-core.js"></script>
     <script src="demo-core.js"></script>

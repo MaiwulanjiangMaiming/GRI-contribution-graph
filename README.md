@@ -2,9 +2,11 @@
 
 [![Generate GRI](https://img.shields.io/github/actions/workflow/status/MaiwulanjiangMaiming/GRI-contribution-graph/main.yml?label=demo&style=flat-square)](https://github.com/MaiwulanjiangMaiming/GRI-contribution-graph/actions)
 
-GRI turns a GitHub calendar into an MRI simulation. Choose a pulse sequence, change the relaxation times and reconstruct a 2D image from the acquired Fourier lines.
+I put my GitHub contributions through an MRI scanner.
 
-Open [index.html](index.html) locally and drag the slider to **52 / 52**. In **Fast spin echo**, switch **Centric** to **Linear**. On the saved calendar the center line moves from echo 1 (22 ms) to echo 3 (66 ms). Switch to **Ideal FFT** for the original contribution counts. [See the changes](CHANGELOG.md).
+Open [index.html](index.html) and watch the first scan. A synthetic sample (a _phantom_ in MRI) has strong signals in the shape of **GRI** and weaker signals around them. Each line of k-space brings the letters into focus. **Scan your calendar** replaces the entire sample with your GitHub activity. The scanner loops automatically unless you prefer reduced motion.
+
+Try **Fast spin echo** at **52 / 52**. Choose **Pin settings**, then change **Centric** to **Linear**. On the sample, the center line moves from echo 1 (22 ms) to echo 3 (66 ms). Use **Show pinned** and **Show changes** to compare at the same line count, or switch to **Ideal FFT** to recover the original input. [See the changes](CHANGELOG.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MaiwulanjiangMaiming/GRI-contribution-graph/output/gri-dark.svg" />
@@ -117,9 +119,13 @@ SVG and HTML generation use Node.js alone. PNG generation uses `rsvg-convert` or
 
 ## Web embed
 
-Include the container and the browser script on your page. The script is also available locally as `dist/gri-core.js` after building.
+Include the container and the browser script on your page. After building, use `dist/gri-core.js` and `dist/fonts/type.css` locally. Keep the font files next to the stylesheet. The widget can also use system fonts.
 
 ```html
+<link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/gh/MaiwulanjiangMaiming/GRI-contribution-graph@output/fonts/type.css"
+/>
 <div id="gri-container"></div>
 <script src="https://cdn.jsdelivr.net/gh/MaiwulanjiangMaiming/GRI-contribution-graph@output/gri-core.js"></script>
 <script>
@@ -175,10 +181,10 @@ TR must exceed the last echo time. One shot occupies one TR, including a partial
 
 1. **Input.** Each column is a UTC week starting on Sunday. Each row is a weekday. The input is the daily contribution count. Missing dates in partial weeks contribute zeros and stay hidden in the calendar. A dated cell with zero contributions remains inspectable.
 2. **2D FFT.** For each distinct echo, GRI transforms the complex transverse image along both axes, then shifts the zero frequency to the center. Radix-2 FFTs and Bluestein’s algorithm keep the exact calendar dimensions, including 53 × 7. Only Bluestein’s internal convolution buffer needs padding.
-3. **Acquisition.** Each phase-encoding (PE) line is a column of seven complex coefficients. Centric order visits PE 0, +1, −1, +2, −2 and so on. Linear order starts at the left edge. Interleaved order visits even column indices first, then odd ones. Unacquired coefficients remain zero. The k-space display uses normalized `log(1 + |K|)`. The readout plots the real and imaginary parts of the newest line on a shared scale.
+3. **Acquisition.** Each phase-encoding (PE) line is a column of seven complex coefficients. Centric order visits PE 0, +1, −1, +2, −2 and so on. Linear order starts at the left edge. Interleaved order visits even column indices first, then odd ones. Unacquired coefficients remain zero. The k-space display uses normalized `log(1 + |K|)`. RF scans use a fixed k-space gain referenced to the total input. The readout plots the real and imaginary parts of the newest line on a shared scale. Its peak magnitude `|S|` is measured before that scaling.
 4. **Reconstruction.** Each frame computes `ifft2d(ifftshift(acquiredKSpace))` with both complex components intact. The image shows the magnitude. Hover or tap a date to compare the current value with its original count. In ideal mode the first centric line gives every week the same weekday averages. Later lines add detail along the week axis.
 
-**Energy** measures the acquired fraction of the sum of squared Fourier magnitudes, before display scaling. A calendar with no activity reports 0% throughout. **RMSE** compares the complex image with the fully sampled image for the same sequence and order. Only Ideal FFT compares directly with the original counts. The contribution total stays fixed. The slider and **−** / **+** buttons pause playback for comparison.
+**Energy** measures the acquired fraction of the sum of squared Fourier magnitudes, before display scaling. A calendar with no activity reports 0% throughout. **RMSE** compares the complex image with the fully sampled image for the same sequence and order. Only Ideal FFT compares directly with the original counts. The contribution total stays fixed. Drag the slider, select a k-space column or step one line at a time to pause playback. Use the arrow keys on the reconstruction to inspect individual samples.
 
 ### Numerical API
 
@@ -212,7 +218,7 @@ npm test
 npm run build
 ```
 
-Open `dist/index.html` directly or run `npm run dev` to start a local server. The homepage starts with the saved 52-week calendar. Choose **Load** to display a public user's data. For a direct GitHub request, expand **Use GitHub GraphQL directly** and enter a token for that request. The form clears the token on submission and never retries a failed GraphQL request through the public service. The two `preview-*.html` pages use the same snapshot from September 7, 2025 through September 1, 2026. The two `github_resonance_imaging_scanner*.html` pages show the offline sample.
+Open `dist/index.html` directly or run `npm run dev` to start a local server. Choose **Scan your calendar**, enter a GitHub username and select **Load** to display public activity. For a direct GitHub request, expand **Use GitHub GraphQL directly** and enter a token for that request. The form clears the token on submission and never retries a failed GraphQL request through the public service. The two `preview-*.html` pages use a saved snapshot from September 7, 2025 through September 1, 2026. The two `github_resonance_imaging_scanner*.html` pages loop over the same phantom as the homepage. The optional `watermark` setting is independent of that phantom.
 
 To generate local exports with repeatable sample data, run this in a POSIX shell.
 

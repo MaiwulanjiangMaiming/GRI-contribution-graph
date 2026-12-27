@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/demo.yml'
       - 'build.js'
+      - 'fonts/**'
       - '*.html'
       - 'demo-core.js'
       - 'packages/core/gri-core.js'
