@@ -151,20 +151,29 @@ test('a public username replaces the looping GRI phantom and switching themes ke
   assert.deepEqual(structuredClone(scans[0].data.counts), require('..').calendar.phantom().counts);
   const sample = scans[0];
   assert.equal(sample.rows, 1);
-  advance(0);
-  advance(3000);
-  assert.equal(sample.frame.lines, 26);
   const partial = Array.from(sample.frame.magnitude);
-  advance(6000);
+  const mask = require('..').calendar.griMask(52).flat();
+  assert.equal(sample.frame.lines, 48);
+  assert.ok(
+    Math.min(...partial.filter((_, i) => mask[i])) > Math.max(...partial.filter((_, i) => !mask[i]))
+  );
+  assert.match(sample.el('dates').innerHTML, /Jun/);
+  assert.match(sample.el('key').innerHTML, /Less.*More/);
+  advance(0);
+  advance(150);
+  assert.equal(sample.frame.lines, 49);
+  advance(500);
+  assert.equal(sample.frame.lines, 52);
   const final = Array.from(sample.frame.magnitude);
   assert.notDeepEqual(partial, final);
-  const mask = require('..').calendar.griMask(52).flat();
   const weakestLetter = Math.min(...final.filter((_, i) => mask[i]));
   const strongestBackground = Math.max(...final.filter((_, i) => !mask[i]));
   assert.ok(weakestLetter > strongestBackground && strongestBackground > 0);
   assert.ok(sample.data.counts.flat().some((v, i) => !mask[i] && v > 0));
-  advance(9000);
+  advance(3500);
   assert.equal(sample.frame.lines, 5);
+  sample.rescan();
+  assert.equal(sample.frame.lines, 0);
   system.fire('change', { matches: true });
   assert.equal(scans[0].options.theme, 'light');
   scans[0].setOrder('linear');
@@ -177,6 +186,7 @@ test('a public username replaces the looping GRI phantom and switching themes ke
   assert.equal(scans[1].options.order, 'linear');
   assert.equal(scans[1].options.watermark, false);
   assert.equal(scans[1].options.phantom, false);
+  assert.equal(scans[1].frame.lines, 0);
   assert.equal(scans[1].options.username, 'octocat');
   assert.match(inputs['data-source'].textContent, /@octocat/);
   advance(0);

@@ -36,6 +36,8 @@
     HTML_CELL: 9,
     SPEEDS: { slow: 10000, normal: 6000, fast: 3000 },
     SCAN_DURATION: 6000,
+    // Enter the first centric sweep with four lines left, then loop through every line.
+    PHANTOM_OPENING_LINES: 48,
     DONE_DURATION: 2400,
   };
 
@@ -230,7 +232,7 @@
   }
 
   // Fixed seed and Sunday-aligned dates keep the offline demo repeatable.
-  // The decorative GRI letters are painted by the renderer, never added to counts.
+  // This unmarked sample is also the background for the separate GRI phantom.
   function sample(seed = 20260531) {
     function sampleDay() {
       seed = (seed + 0x6d2b79f5) | 0;
@@ -253,7 +255,7 @@
     const mask = griMask(52);
     const data = sample();
     const counts = data.counts.map((week, x) =>
-      week.map((n, y) => (mask[x][y] ? 22 : x >= 16 && x <= 34 ? 0 : Math.ceil(n / 2)))
+      week.map((n, y) => (mask[x][y] ? 22 : x >= 16 && x <= 34 ? Math.floor(n / 4) : n))
     );
     return fromCounts({ counts, dates: data.dates });
   }
@@ -1084,10 +1086,38 @@
     .gri-wrapper .gri-meta b {
       color: var(--gri-text);
     }
+    .gri-wrapper .gri-calendar {
+      margin: 12px 0 26px;
+      padding: clamp(12px, 2cqw, 18px) clamp(10px, 2cqw, 18px) 12px;
+      border: 1px solid var(--gri-border);
+      border-radius: 8px;
+    }
     .gri-wrapper .gri-panel {
       position: relative;
-      margin: 12px 0 26px;
     }
+    .gri-wrapper .gri-calendar-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      margin-top: 9px;
+      color: var(--gri-dim);
+      font: 12px/1.5 var(--sans);
+    }
+    .gri-wrapper .gri-key {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .gri-wrapper .gri-key i {
+      width: 11px;
+      height: 11px;
+      border-radius: 2px;
+    }
+    .gri-wrapper .gri-key i:first-child { margin-left: 4px; }
+    .gri-wrapper .gri-key i:last-child { margin-right: 4px; }
     .gri-wrapper canvas {
       display: block;
       width: 100%;
@@ -1104,7 +1134,7 @@
       padding: 9px 12px;
       background: var(--gri-panelBg);
       border: 1px solid var(--gri-border);
-      font-size: 12px;
+      font: 500 13px/1.45 var(--sans);
       pointer-events: none;
       box-shadow: 0 4px 15px #0001;
       border-radius: 6px;
@@ -1201,9 +1231,6 @@
       min-width: var(--zoom-width, 800px);
       transform-origin: top left;
       cursor: zoom-out;
-    }
-    .gri-wrapper .gri-panel:has(.gri-dates:empty) {
-      margin-block: 20px 34px;
     }
     .gri-wrapper .gri-k {
       cursor: crosshair;
@@ -1793,9 +1820,15 @@
                 <button class="gri-expand" id="gri-expand-${id}" type="button" aria-label="Enlarge reconstruction" title="Enlarge reconstruction">${symbol('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')}</button>
               </div>
             </div>
-            <div class="gri-panel" id="gri-panel-${id}">
-              <div class="gri-image" id="gri-image-${id}"><canvas class="gri-main" id="gri-main-${id}" tabindex="0" aria-describedby="gri-tip-${id}"></canvas><div class="gri-dates" aria-hidden="true" id="gri-dates-${id}"></div></div>
-              <span class="gri-tip" id="gri-tip-${id}" role="tooltip" aria-live="polite" hidden></span>
+            <div class="gri-calendar">
+              <div class="gri-panel" id="gri-panel-${id}">
+                <div class="gri-image" id="gri-image-${id}"><canvas class="gri-main" id="gri-main-${id}" tabindex="0" aria-describedby="gri-tip-${id}"></canvas><div class="gri-dates" aria-hidden="true" id="gri-dates-${id}"></div></div>
+                <span class="gri-tip" id="gri-tip-${id}" role="tooltip" aria-live="polite" hidden></span>
+              </div>
+              <div class="gri-calendar-footer">
+                <span id="gri-range-${id}"></span>
+                <span class="gri-key" id="gri-key-${id}" title="Reconstructed signal magnitude"></span>
+              </div>
             </div>
             ${plots ? `<div class="gri-traces">${plots}</div>` : ''}
             <div class="gri-actions">
@@ -1847,6 +1880,12 @@
         .map(([name, value]) => `--gri-${name}:${value}`)
         .join(';');
       style.colorScheme = this.options.theme;
+      this.el('key').innerHTML =
+        'Less' +
+        this.C.sig
+          .map((color) => `<i aria-hidden="true" style="background:${color}"></i>`)
+          .join('') +
+        'More';
       if (this.data) this.draw();
     }
 
@@ -1867,10 +1906,14 @@
       this.updateSettings();
       if (this.signal) {
         this.signal.textContent = String(this.total);
-        this.el('unit').textContent = this.options.phantom ? 'sample units' : 'contributions';
+        this.el('unit').textContent = this.total === 1 ? 'contribution' : 'contributions';
       }
       const dates = data.dates.flat();
       const valid = dates.filter(Boolean);
+      const monthYear = (date) => MONTHS[Number(date.slice(5, 7)) - 1] + ' ' + date.slice(0, 4);
+      const first = monthYear(valid[0]),
+        last = monthYear(valid.at(-1));
+      this.el('range').textContent = first === last ? first : first + ' – ' + last;
       const params = [
         ['Matrix', `${this.weeks}×7`],
         ['FOV', `${valid.length} d`],
@@ -1889,8 +1932,12 @@
           : `Reconstructed image of ${this.total} contributions from ${valid[0]} to ${valid.at(-1)}. Use arrow keys to inspect the original dates.`
       );
       this.cursor = dates.findLastIndex(Boolean);
-      // Manual and reduced-motion views open on the completed reconstruction.
-      this.acc = this.running || this.options.autoPlay ? 0 : this.duration;
+      // Start in motion with the pattern already legible. A replay starts at line zero.
+      const opening =
+        this.options.phantom && this.options.order === 'centric'
+          ? (this.duration * Math.min(this.weeks - 1, CONFIG.PHANTOM_OPENING_LINES)) / this.weeks
+          : 0;
+      this.acc = this.running || this.options.autoPlay ? opening : this.duration;
       this.last = null;
       this.resize(true);
     }
@@ -2018,10 +2065,12 @@
       this.columns = rows === 1 ? this.weeks : Math.max(17, Math.ceil(this.weeks / rows));
       // Keep the whole watermark on the first row when the calendar wraps.
       this.isGRI = this.options.watermark ? griMask(this.columns) : null;
-      this.left = this.options.phantom ? 0 : LP;
-      this.top = this.options.phantom ? 0 : TP;
-      this.width = this.left + this.columns * CONFIG.P + (this.options.phantom ? -2 : 4);
-      this.height = this.options.phantom ? CONFIG.P * 7 - 2 : rows * ROW_HEIGHT;
+      this.left = LP;
+      this.width = this.left + this.columns * CONFIG.P + 4;
+      // Reserve space for unscaled month names even on a narrow single-row demo.
+      this.top = Math.max(TP, Math.ceil((18 * this.width) / (width || this.width)));
+      this.rowHeight = ROW_HEIGHT + this.top - TP;
+      this.height = rows * this.rowHeight;
       this.el('image').style.maxWidth = `${this.width * 1.8}px`;
       this.mx = setupCanvas(this.canvas, this.width, this.height);
       this.el('dates').innerHTML = this.dateLabels(this.canvas.clientWidth);
@@ -2043,16 +2092,15 @@
     }
 
     dateLabels(cssWidth) {
-      if (this.options.phantom) return '';
       const labels = [];
       const scale = cssWidth / this.width;
       for (let row = 0; row < this.rows; row++) {
-        const top = row * ROW_HEIGHT;
-        if (this.left * scale >= 28) {
+        const top = row * this.rowHeight;
+        if (this.left * scale >= 10 && 2 * CONFIG.P * scale >= 13) {
           for (const [day, label] of Object.entries(DAY_LABELS)) {
             const y = top + this.top + Number(day) * CONFIG.P + CONFIG.HTML_CELL / 2;
             labels.push(
-              `<span style="top:calc(${(100 * y) / this.height}% - 7px)">${label}</span>`
+              `<span style="top:calc(${(100 * y) / this.height}% - 7px)">${this.left * scale >= 28 ? label : label[0]}</span>`
             );
           }
         }
@@ -2312,9 +2360,9 @@
       const box = this.canvas.getBoundingClientRect();
       const x = ((event.clientX - box.left) * this.width) / box.width - this.left;
       const y = ((event.clientY - box.top) * this.height) / box.height;
-      const row = Math.floor(y / ROW_HEIGHT);
+      const row = Math.floor(y / this.rowHeight);
       const col = Math.floor(x / CONFIG.P);
-      const d = Math.floor(((y % ROW_HEIGHT) - this.top) / CONFIG.P);
+      const d = Math.floor(((y % this.rowHeight) - this.top) / CONFIG.P);
       this.tip.hidden = true;
       if (col >= 0 && col < this.columns && d >= 0 && d < 7) {
         this.showDate((row * this.columns + col) * 7 + d);
@@ -2329,13 +2377,10 @@
       const box = this.canvas.getBoundingClientRect();
       const panel = this.panel.getBoundingClientRect();
       const x = this.left + ((w % this.columns) + 0.5) * CONFIG.P;
-      const y = Math.floor(w / this.columns) * ROW_HEIGHT + this.top + d * CONFIG.P;
-      const value = this.frame.magnitude[index].toFixed(2);
-      const { shot, target } = this.scan;
-      const reference = shot
-        ? `Full scan ${Math.hypot(target.re[index], target.im[index]).toFixed(2)}\n`
-        : '';
-      this.tip.textContent = `Reconstructed |iFFT| ${value}\n${reference}${this.options.phantom ? 'Sample amplitude ' + this.data.counts[w][d] : 'Original: ' + cellLabel(this.data, w, d)}`;
+      const y = Math.floor(w / this.columns) * this.rowHeight + this.top + d * CONFIG.P;
+      // An MR amplitude can be fractional even for a day with zero activity.
+      // A calendar cell always reports the integer input, at every scan step.
+      this.tip.textContent = (this.options.phantom ? 'Sample · ' : '') + cellLabel(this.data, w, d);
       this.tip.hidden = false;
       const left = box.left - panel.left + (x * box.width) / this.width - this.tip.offsetWidth / 2;
       this.tip.style.left =
@@ -2414,7 +2459,6 @@
       this.drawMain(frame);
       this.drawZoom();
       this.displayShot(frame);
-      if (!this.tip.hidden) this.showDate(this.cursor);
       if (this.kx) this.drawK(frame, frequency);
       if (this.ex) this.drawReadout(n, frequency);
       this.status.textContent = done ? 'SCAN COMPLETE' : this.running ? 'ACQUIRING' : 'PAUSED';
@@ -2437,7 +2481,7 @@
       ctx.clearRect(0, 0, this.width, this.height);
       for (let w = 0; w < this.weeks; w++) {
         const x = this.left + (w % this.columns) * P;
-        const top = Math.floor(w / this.columns) * ROW_HEIGHT + this.top;
+        const top = Math.floor(w / this.columns) * this.rowHeight + this.top;
         for (let d = 0; d < 7; d++) {
           if (!this.data.dates[w][d]) continue;
           ctx.fillStyle = cellColor(this.scan, frame, this.isGRI, this.C, w, d);

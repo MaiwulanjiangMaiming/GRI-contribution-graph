@@ -278,7 +278,7 @@ test('manual and mobile rendering retains data, paints the watermark and maps po
   const factor = 280 / scanner.width;
   scanner.canvas.emit('pointerdown', {
     clientX: 30 * factor,
-    clientY: (96 + 20) * factor,
+    clientY: (scanner.rowHeight + scanner.top + 4) * factor,
     pointerType: 'touch',
   });
   assert.ok(scanner.tip.textContent.endsWith(data.dates[26][0]));
@@ -386,10 +386,10 @@ test('transport changes true frequency masks, image pixels and the measured comp
   assert.equal(spectrum[center - 7].color, GRI.THEMES.dark.unacq);
   assert.equal(scanner.canvas.paint.includes(GRI.THEMES.dark.gri[4]), false);
   scanner.showDate(0);
-  assert.ok(scanner.tip.textContent.includes(scanner.frame.magnitude[0].toFixed(2)));
+  assert.match(scanner.tip.textContent, /^\d+ contributions? on 2025-06-01$/);
   next.emit('click');
   assert.equal(scanner.frame.lines, 2);
-  assert.ok(scanner.tip.textContent.includes(scanner.frame.magnitude[0].toFixed(2)));
+  assert.match(scanner.tip.textContent, /^\d+ contributions? on 2025-06-01$/);
   const readout = GRI.mri.readout(scanner.scan, 2);
   const points = scanner.readout.rectangles;
   assert.equal(points.length, 14);
@@ -472,4 +472,34 @@ test('retina plots resize within a breakpoint while labels remain native text', 
   assert.equal(scanner.frame.lines, 22);
   assert.equal(scanner.rows, 1);
   assert.ok(!scanner.el('dates').innerHTML.includes('NaN'));
+});
+
+test('calendar tooltips report exact integer counts across partial and complete RF scans', async () => {
+  const page = browser();
+  const data = calendar.fromDays(
+    [0, 1, 22].map((count, day) => ({ date: '2025-06-0' + (day + 1), count }))
+  );
+  const scanner = await page.GRI.init({
+    container: page.container,
+    data,
+    protocol: { sequence: 'fse' },
+  });
+  for (const sequence of ['fse', 'se', 'gre', 'ideal']) {
+    scanner.setProtocol({ sequence });
+    for (const n of [0, 1]) {
+      scanner.seek(n);
+      for (const [index, count] of [0, 1, 22].entries()) {
+        scanner.showDate(index);
+        assert.equal(
+          scanner.tip.textContent,
+          `${count} contribution${count === 1 ? '' : 's'} on 2025-06-0${index + 1}`
+        );
+      }
+      assert.equal(scanner.signal.textContent, '23');
+    }
+  }
+  assert.throws(
+    () => calendar.fromDays([{ date: '2025-06-01', count: 1.5 }]),
+    /Invalid contribution count/
+  );
 });

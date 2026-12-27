@@ -77,7 +77,7 @@ function generateSVG(
   const mono = 'font-family="JetBrains Mono,Menlo,monospace"';
   const endAligned = mono + ' text-anchor="end" font-weight="500"';
   const subject = phantom ? 'GRI sample' : `@${escapeXML(username)}`;
-  const units = phantom ? 'sample units' : 'contributions';
+  const units = phantom ? 'demo contributions' : 'contributions';
 
   const params = [
     ['Matrix', `${weeks}×${samples}`],
@@ -111,7 +111,7 @@ function generateSVG(
       if (!dates[w][d]) continue;
       const count = counts[w][d];
       const tooltip = phantom
-        ? `Sample amplitude ${count}`
+        ? `Sample: ${count} contribution${count === 1 ? '' : 's'} on ${dates[w][d]}`
         : `Original: ${count} contribution${count === 1 ? '' : 's'} on ${dates[w][d]}`;
       const colors = frames.map((frame) =>
         frame.lines === weeks && mask && mask[w][d]
@@ -242,7 +242,7 @@ function generateSVG(
   ${plots}
   ${text(432, 253, 'PE lines', C.dim)}
   ${text(432, 290, 'Energy', C.dim)}
-  ${text(432, 326, phantom ? 'Sample units' : 'Contributions', C.dim)}
+  ${text(432, 326, 'Contributions', C.dim)}
   ${text(604, 326, total, C.green, 12, endAligned)}
   <path d="M432 268H604M432 304H604" stroke="${C.border}"/>
   ${counters.join('\n')}
